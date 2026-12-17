@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spark Web</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Sora:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{
+keyframes:{rise:{from:{opacity:0,transform:'translateY(14px)'}},pop:{from:{opacity:0,transform:'scale(.85)'}},slide:{from:{opacity:0,transform:'translateX(-18px)'}},shine:{to:{backgroundPosition:'200% 0'}},bob:{'50%':{transform:'translateY(-3px) rotate(-8deg)'}}},
+animation:{rise:'rise .6s cubic-bezier(.2,.8,.2,1) both',pop:'pop .4s cubic-bezier(.3,1.6,.5,1) both',slide:'slide .5s ease-out both',shine:'shine 4s linear infinite',bob:'bob 2.4s ease-in-out infinite'}}}}</script>
+<style type="text/tailwindcss">
+@tailwind base;
+body{grid-template:64px minmax(0,1fr) 240px/200px minmax(0,1fr) minmax(300px,38%);font-family:Sora,'Segoe UI',sans-serif;background:radial-gradient(900px 420px at 15% -10%,#3a1d4a88,transparent),#0b0a14}
+button{border:1px solid #2f2a47;background:#1a1729;border-radius:10px;padding:7px 14px;white-space:nowrap}button:hover{background:#242038}
+#run{background:linear-gradient(110deg,#ffb02e,#ff5d73);border-color:transparent;color:#190b08;font-weight:700}
+#code,#history,#command,#list pre{font-family:'JetBrains Mono',Consolas,monospace;font-variant-ligatures:none}
+.panel{border:1px solid #2a2640;border-radius:14px;overflow:hidden;background:#100e1cdd;animation:rise .5s .08s both}
+.panel-title{flex:none;padding:10px 14px;border-bottom:1px solid #2a2640;color:#a49fc0;font-size:12px;font-weight:600}
+.file{padding:9px 11px;border-radius:9px;cursor:pointer;transition:.2s}.file:hover,.active{background:#241f3b;padding-left:15px}.active{box-shadow:inset 3px 0 #ff8a5c}
+.vars,#list h3.vars{color:#32bfff}.output,#list h3.output{color:#ffe34d}.flow,#list h3.flow{color:#b58aff}.func,#list h3.func{color:#ff9b45}.elements,#list h3.elements{color:#42dca0}.behavior,#list h3.behavior{color:#ff75b8}.styling,#list h3.styling{color:#55dde0}.str{color:#a5d6a7}.num{color:#ffcc99}.com{color:#77729a}.op{color:#f0883e}.bad{color:#ff4d4d;text-decoration:underline wavy}
+#help{backdrop-filter:blur(6px)}#help[hidden]{display:none}#helpbox{animation:rise .25s both}
+#legend b{margin-right:2px}#list h3{font-weight:700;margin:16px 0 4px}#list p{color:#a49fc0;margin-bottom:6px}#list pre{background:#08070f;border-radius:10px;padding:10px;white-space:pre-wrap}.empty{padding:14px 0}
+@media(max-width:850px){body{grid-template:auto minmax(280px,1fr) 260px 220px/minmax(0,1fr);height:auto;min-height:100vh;overflow:auto}header{flex-wrap:wrap;grid-column:1}nav{display:none}#preview,#terminal{grid-column:1}#terminal{grid-row:4}}
+
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+@keyframes flow{to{background-position:200% 0}}
+@keyframes glow{50%{box-shadow:0 0 0 6px #ff7a4a33,0 0 28px #ff7a4a88}}
+@keyframes fly{to{transform:translate(var(--x),var(--y)) scale(0);opacity:0}}
+header{position:relative;animation:rise .45s both}
+header::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,transparent,#ffb02e,#ff5d73,#a879ff,transparent);background-size:200% 100%;opacity:.45}
+body:has(.running) header::after{opacity:1;animation:flow 1.2s linear infinite}
+.running{animation:glow 1.2s infinite}
+.spark{position:fixed;width:6px;height:6px;border-radius:9px;background:#ffcf5c;box-shadow:0 0 10px #ff7a4a;pointer-events:none;z-index:9;animation:fly .7s ease-out forwards}
+button{transition:transform .15s,background-color .2s,border-color .2s,box-shadow .2s}
+button:hover{transform:translateY(-1px);border-color:#ff8a5c}button:active{transform:scale(.95)}
+:focus-visible{outline:2px solid #ffb02e;outline-offset:2px}#code:focus-visible,#out:focus-visible,#command:focus-visible{outline:0}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#37324f;border-radius:9px}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}.spark{display:none}}
+header button{@apply animate-pop;animation-fill-mode:backwards}
+header button:nth-of-type(2){animation-delay:60ms}header button:nth-of-type(3){animation-delay:120ms}header button:nth-of-type(4){animation-delay:180ms}header button:nth-of-type(5){animation-delay:240ms}header button:nth-of-type(6){animation-delay:300ms}
+header button.running{animation:glow 1.2s infinite}
+@tailwind components;
+@tailwind utilities;
+</style>
+</head>
+<body class="m-0 h-screen overflow-hidden grid gap-x-2.5 gap-y-2.5 pb-2.5 pr-2.5 text-[#ece9f6] text-sm">
+<header class="col-span-full flex items-center gap-3 px-5 py-2.5 -mr-2.5 bg-[#12101f]/90"><strong class="mr-4 text-lg whitespace-nowrap"><span class="inline-block mr-2 animate-bob">⚡</span><span class="bg-gradient-to-r from-amber-300 via-rose-400 to-amber-300 bg-[length:200%_100%] animate-shine bg-clip-text text-transparent">Spark Studio</span></strong><button id="new">New</button><button id="open">Open</button><button id="save">Save</button><button id="run">▶ Run</button><button id="export">⇩ Export Website</button><button id="stop" class="!text-rose-300">■ Stop</button><span id="filename" class="ml-2 truncate text-[#a49fc0]">untitled.spk</span><button id="helpBtn" class="ml-auto">Help</button></header>
+<nav class="panel !animate-slide row-start-2 row-span-2 ml-2.5 p-2.5 overflow-auto"><h3 class="m-2 text-xs text-[#a49fc0]">Project</h3><div class="file active">⚡ main.spk</div><h3 class="m-2 mt-5 text-xs text-[#a49fc0]">Spark</h3><div class="file" id="docsShortcut">⌘ Commands & help</div></nav>
+<div id="editor" class="panel animate-rise relative min-w-0 min-h-0"><div id="code" class="absolute inset-0 m-0 p-4 overflow-auto whitespace-pre outline-none text-[15px] leading-6 caret-amber-300" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Spark code editor"># Welcome to Spark Web!
+page "My First Website";
+title "Welcome to Spark!";
+background "#f4f6fb";
+
+heading "Hello, world!";
+text "I made this webpage using Spark.";
+button "Click me" {
+  print "You clicked the button!";
+}
+</div></div>
+<aside id="preview" class="panel animate-rise [animation-delay:120ms] flex flex-col min-w-0 min-h-0"><div class="panel-title">Live website preview</div><iframe id="site" class="flex-1 w-full border-0 bg-white" title="Spark website preview" sandbox="allow-same-origin"></iframe></aside>
+<section id="terminal" class="panel animate-rise [animation-delay:220ms] col-start-2 col-span-2 flex flex-col min-h-0"><div class="panel-title">Spark terminal</div><div id="output" class="flex-1 min-h-0 overflow-auto px-4 py-2.5 text-[13px] leading-6 cursor-text"><pre id="history" class="m-0 whitespace-pre-wrap">Spark Web ready. Press Run or type spk start. Type help for commands.
+</pre><label class="flex gap-2"><span id="ps" class="text-amber-300 animate-pulse">&gt;</span><input id="command" type="text" aria-label="Spark terminal" autocomplete="off" autocapitalize="off" spellcheck="false" class="flex-1 min-w-0 bg-transparent text-[#ece9f6] caret-amber-300 outline-none"></label></div></section>
+<input id="openFile" class="hidden" type="file" accept=".spk,text/plain">
+<div id="help" class="fixed inset-0 z-[5] flex justify-center items-start px-4 pt-16 bg-black/60" hidden><div id="helpbox" class="w-full max-w-2xl max-h-[80vh] flex flex-col rounded-2xl border border-[#37324f] bg-[#14111f] shadow-2xl overflow-hidden"><div id="helphead" class="flex items-center justify-between px-4 pt-4"><h2>⚡ Spark Commands & Help</h2><button id="closeHelp">Close</button></div><input id="search" class="m-4 mb-2 rounded-xl border border-[#37324f] bg-[#0b0a14] px-3 py-2.5 outline-none focus:border-amber-400" type="search" autocomplete="off" spellcheck="false" placeholder="Search commands, descriptions, or examples… (Ctrl+F)"><div id="legend" class="flex flex-wrap gap-x-3 gap-y-1 px-4 pb-3 text-xs text-[#a49fc0] border-b border-[#2a2640]"><span><b class="vars">Blue</b> variables</span><span><b class="output">Yellow</b> output</span><span><b class="flow">Purple</b> flow</span><span><b class="func">Orange</b> functions</span><span><b class="elements">Green</b> elements</span><span><b class="behavior">Pink</b> behavior</span><span><b class="styling">Cyan</b> styling</span><span><b style="color:#ff4d4d">Red</b> errors</span></div><div id="list" class="overflow-auto px-4 pb-4"></div></div></div>
+<script src="spark-core.js"></script><script src="spark-web.js"></script>
+<script>
+document.getElementById('run').addEventListener('click',e=>{const r=e.currentTarget.getBoundingClientRect();
+for(let i=0;i<18;i++){const s=document.createElement('i'),a=i/18*6.283,d=35+Math.random()*55;s.className='spark';
+s.style.cssText=`left:${r.x+r.width/2}px;top:${r.y+r.height/2}px;--x:${Math.cos(a)*d}px;--y:${Math.sin(a)*d}px`;
+document.body.append(s);setTimeout(()=>s.remove(),700);}});
+</script>
+</body></html>
