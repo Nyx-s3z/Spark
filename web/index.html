@@ -97,10 +97,15 @@ animation:{rise:'rise .8s cubic-bezier(.2,.8,.2,1) both',float:'float 6s ease-in
 const box=document.getElementById("sparks");
 for(let i=0;i<22;i++){const d=document.createElement("i");d.className="absolute rounded-full bg-amber-300 animate-float";
 d.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*100}%;width:${3+Math.random()*4}px;height:${3+Math.random()*4}px;animation-delay:${Math.random()*6}s;animation-duration:${5+Math.random()*5}s;box-shadow:0 0 12px #ff7a4a`;box.append(d);}
+
 // reveal on scroll
 const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target);}}),{threshold:.15});
 document.querySelectorAll(".reveal").forEach(el=>io.observe(el));
+
+// safety net: if anything stops the animation, show everything anyway
+setTimeout(()=>document.querySelectorAll(".reveal").forEach(el=>{el.classList.add("in");el.style.opacity=1;}),2500);
 </script>
+
 <script src="auth.js"></script>
 </body>
 </html>
