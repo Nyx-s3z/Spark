@@ -13,7 +13,7 @@ animation:{rise:'rise .6s cubic-bezier(.2,.8,.2,1) both',pop:'pop .4s cubic-bezi
 body{grid-template:64px minmax(0,1fr) 240px/200px minmax(0,1fr) minmax(300px,38%);font-family:Sora,'Segoe UI',sans-serif;background:radial-gradient(900px 420px at 15% -10%,#3a1d4a88,transparent),#0b0a14}
 button{border:1px solid #2f2a47;background:#1a1729;border-radius:10px;padding:7px 14px;white-space:nowrap}button:hover{background:#242038}
 #run{background:linear-gradient(110deg,#ffb02e,#ff5d73);border-color:transparent;color:#190b08;font-weight:700}
-#code,#history,#command,#list pre{font-family:'JetBrains Mono',Consolas,monospace;font-variant-ligatures:none}
+#code,#gutter,#history,#command,#list pre{font-family:'JetBrains Mono',Consolas,monospace;font-variant-ligatures:none}
 .panel{border:1px solid #2a2640;border-radius:14px;overflow:hidden;background:#100e1cdd;animation:rise .5s .08s both}
 .panel-title{flex:none;padding:10px 14px;border-bottom:1px solid #2a2640;color:#a49fc0;font-size:12px;font-weight:600}
 .file{padding:9px 11px;border-radius:9px;cursor:pointer;transition:.2s}.file:hover,.active{background:#241f3b;padding-left:15px}.active{box-shadow:inset 3px 0 #ff8a5c}
@@ -46,7 +46,7 @@ header button.running{animation:glow 1.2s infinite}
 <body class="m-0 h-screen overflow-hidden grid gap-x-2.5 gap-y-2.5 pb-2.5 pr-2.5 text-[#ece9f6] text-sm">
 <header class="col-span-full flex items-center gap-3 px-5 py-2.5 -mr-2.5 bg-[#12101f]/90"><strong class="mr-4 text-lg whitespace-nowrap"><span class="inline-block mr-2 animate-bob">⚡</span><span class="bg-gradient-to-r from-amber-300 via-rose-400 to-amber-300 bg-[length:200%_100%] animate-shine bg-clip-text text-transparent">Spark Studio</span></strong><button id="new">New</button><button id="open">Open</button><button id="save">Save</button><button id="run">▶ Run</button><button id="export">⇩ Export Website</button><button id="stop" class="!text-rose-300">■ Stop</button><span id="filename" class="ml-2 truncate text-[#a49fc0]">untitled.spk</span><button id="helpBtn" class="ml-auto">Help</button></header>
 <nav class="panel !animate-slide row-start-2 row-span-2 ml-2.5 p-2.5 overflow-auto"><h3 class="m-2 text-xs text-[#a49fc0]">Project</h3><div class="file active">⚡ main.spk</div><h3 class="m-2 mt-5 text-xs text-[#a49fc0]">Spark</h3><div class="file" id="docsShortcut">⌘ Commands & help</div></nav>
-<div id="editor" class="panel animate-rise relative min-w-0 min-h-0"><div id="code" class="absolute inset-0 m-0 p-4 overflow-auto whitespace-pre outline-none text-[15px] leading-6 caret-amber-300" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Spark code editor"># Welcome to Spark Web!
+<div id="editor" class="panel animate-rise relative min-w-0 min-h-0"><div id="gutter" aria-hidden="true" class="absolute left-0 top-0 bottom-0 w-12 pt-4 pr-3 overflow-hidden pointer-events-none select-none text-right text-[15px] leading-6 text-[#5c5780] border-r border-[#2a2640] bg-[#0b0a14]/60 whitespace-pre"></div><div id="code" class="absolute inset-0 m-0 py-4 pr-4 pl-16 overflow-auto whitespace-pre outline-none text-[15px] leading-6 caret-amber-300" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Spark code editor"># Welcome to Spark Web!
 page "My First Website";
 title "Welcome to Spark!";
 background "#f4f6fb";

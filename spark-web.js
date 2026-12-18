@@ -23,7 +23,10 @@
     const range=document.createRange();range.setStart(node,Math.min(remaining,node.textContent.length));range.collapse(true);
     const selection=document.getSelection();selection.removeAllRanges();selection.addRange(range);
   }
-  function paint(){
+  const gutter=$("gutter");
+  function numberLines(){const n=code.textContent.replace(/\n$/,"").split("\n").length;gutter.textContent=Array.from({length:n},(_,i)=>i+1).join("\n");gutter.scrollTop=code.scrollTop;}
+  code.addEventListener("scroll",()=>{gutter.scrollTop=code.scrollTop;});
+  function paint(){setTimeout(numberLines);
     const source=readSource(),offset=caretOffset();
     const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{
