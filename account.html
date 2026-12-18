@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spark — Account</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{sans:['Sora','system-ui','sans-serif']},
+keyframes:{rise:{from:{opacity:0,transform:'translateY(24px)'}},shake:{'20%,60%':{transform:'translateX(-6px)'},'40%,80%':{transform:'translateX(6px)'}},shine:{to:{backgroundPosition:'200% 0'}}},
+animation:{rise:'rise .7s cubic-bezier(.2,.8,.2,1) both',shake:'shake .4s',shine:'shine 5s linear infinite'}}}}</script>
+</head>
+<body class="min-h-screen grid place-items-center bg-[#0b0a14] text-[#ece9f6] font-sans p-5" style="background-image:radial-gradient(800px 400px at 50% -10%,#3a1d4a88,transparent)">
+<main class="w-full max-w-md animate-rise">
+  <a href="index.html" class="block text-center text-2xl font-extrabold mb-6"><span class="bg-gradient-to-r from-amber-300 via-rose-400 to-amber-300 bg-[length:200%_100%] animate-shine bg-clip-text text-transparent">⚡ Spark</span></a>
+  <div class="rounded-2xl border border-[#2a2640] bg-[#100e1c] p-7 shadow-2xl">
+    <div class="grid grid-cols-2 gap-1 p-1 mb-6 rounded-xl bg-[#0b0a14]">
+      <button id="tabLogin" type="button" class="py-2 rounded-lg text-sm font-semibold transition">Log in</button>
+      <button id="tabSignup" type="button" class="py-2 rounded-lg text-sm font-semibold transition">Sign up</button>
+    </div>
+    <div class="space-y-4">
+      <label id="rowName" class="block"><span class="text-xs text-[#a49fc0]">Username</span><input id="username" autocomplete="username" class="mt-1 w-full rounded-xl border border-[#37324f] bg-[#0b0a14] px-3 py-2.5 outline-none focus:border-amber-400 transition"></label>
+      <label class="block"><span class="text-xs text-[#a49fc0]">Email</span><input id="email" type="email" autocomplete="email" class="mt-1 w-full rounded-xl border border-[#37324f] bg-[#0b0a14] px-3 py-2.5 outline-none focus:border-amber-400 transition"></label>
+      <label class="block"><span class="text-xs text-[#a49fc0]">Password</span><input id="password" type="password" autocomplete="current-password" class="mt-1 w-full rounded-xl border border-[#37324f] bg-[#0b0a14] px-3 py-2.5 outline-none focus:border-amber-400 transition"></label>
+      <p id="error" class="hidden text-sm text-rose-300"></p>
+      <button id="submit" type="button" class="w-full py-3 rounded-xl font-bold text-[#190b08] bg-gradient-to-r from-amber-400 to-rose-400 hover:scale-[1.02] active:scale-95 disabled:opacity-60 transition"></button>
+    </div>
+  </div>
+  <p class="mt-5 text-center text-sm text-[#5c5780]"><a href="index.html" class="hover:text-white transition">← Back to home</a></p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let mode=new URLSearchParams(location.search).get("mode")==="signup"?"signup":"login";
+function setMode(m){mode=m;
+  $("rowName").classList.toggle("hidden",m==="login");
+  $("submit").textContent=m==="login"?"Log in":"Create account";
+  $("password").autocomplete=m==="login"?"current-password":"new-password";
+  for(const [id,on] of [["tabLogin",m==="login"],["tabSignup",m==="signup"]])
+    $(id).className="py-2 rounded-lg text-sm font-semibold transition "+(on?"bg-[#241f3b] text-white":"text-[#a49fc0] hover:text-white");
+  $("error").classList.add("hidden");}
+function fail(msg){const e=$("error");e.textContent=msg;e.classList.remove("hidden");e.classList.remove("animate-shake");void e.offsetWidth;e.classList.add("animate-shake");}
+async function send(){
+  $("submit").disabled=true;
+  const body={email:$("email").value,password:$("password").value};if(mode==="signup")body.username=$("username").value;
+  try{
+    const r=await fetch("/api/"+mode,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok)return fail(data.error||"Something went wrong.");
+    location.href="studio.html";
+  }catch{fail("Can't reach the Spark server. Is it running?");}
+  finally{$("submit").disabled=false;}
+}
+$("tabLogin").onclick=()=>setMode("login");$("tabSignup").onclick=()=>setMode("signup");
+$("submit").onclick=send;document.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+setMode(mode);
+</script>
+</body>
+</html>
