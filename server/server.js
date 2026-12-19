@@ -26,6 +26,23 @@ const publicUser = u => ({ username: u.username, email: u.email });
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, message: { error: "Too many attempts. Try again in a few minutes." } });
 const isText = v => typeof v === "string";
 
+const aiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, message: { error: "Too many AI requests. Please wait a little and try again." } });
+
+app.post("/api/ai", aiLimiter, async (req, res) => {
+  const { prompt } = req.body || {};
+  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) return res.status(400).json({ error: "Prompt must be between 1 and 4000 characters." });
+  const { AI_API_URL, AI_API_KEY, AI_MODEL } = process.env;
+  if (!AI_API_URL || !AI_API_KEY || !AI_MODEL) return res.status(503).json({ error: "Spark AI has not been configured yet. Set AI_API_URL, AI_API_KEY, and AI_MODEL on the server." });
+  try {
+    const response = await fetch(AI_API_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + AI_API_KEY }, body: JSON.stringify({ model: AI_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: 600 }) });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) { console.error("AI provider returned", response.status, data.error?.message || "an error"); return res.status(502).json({ error: "The AI provider could not complete the request. Check the server AI settings." }); }
+    const answer = data.choices?.[0]?.message?.content;
+    if (typeof answer !== "string" || !answer.trim()) return res.status(502).json({ error: "The AI provider returned an unexpected response." });
+    res.json({ answer: answer.trim() });
+  } catch (error) { console.error("Spark AI request failed:", error.message); res.status(502).json({ error: "Spark could not reach the AI provider. Please try again." }); }
+});
+
 app.post("/api/signup", limiter, async (req, res) => {
   const { username, email, password } = req.body || {};
   if (!isText(username) || !/^[A-Za-z0-9_]{3,20}$/.test(username)) return res.status(400).json({ error: "Username must be 3–20 letters, numbers or _." });
