@@ -75,7 +75,7 @@
         case"while":{let guard=0;while(await run(node.test,scope)){if(++guard>100000)throw new Error("Loop stopped: too many repetitions.");await run(node.body,scope);}return;}
         case"func":scope[node.name]={...node,scope};return;
         case"return":throw new Return(await run(node.value,scope));
-        case"call":{const fn=find(scope,node.name)[node.name];if(fn?.type!=="func")throw new Error('"'+node.name+'" is not a function');const local=Object.create(fn.scope);for(let i=0;i<fn.params.length;i++)local[fn.params[i]]=await run(node.args[i]??{type:"value",value:0},scope);try{await run(fn.body,local);}catch(e){if(e instanceof Return)return e.value;throw e;}return 0;}
+        case"call":{if(node.name==="ai"){if(node.args.length!==1)throw new Error("ai() expects exactly one prompt.");if(typeof host.ai!=="function")throw new Error("AI is unavailable in this Spark environment.");return await host.ai(String(await run(node.args[0],scope)));}const fn=find(scope,node.name)[node.name];if(fn?.type!=="func")throw new Error('"'+node.name+'" is not a function');const local=Object.create(fn.scope);for(let i=0;i<fn.params.length;i++)local[fn.params[i]]=await run(node.args[i]??{type:"value",value:0},scope);try{await run(fn.body,local);}catch(e){if(e instanceof Return)return e.value;throw e;}return 0;}
       }
     }
     const program=parse(lex(source));await run(program,root);
