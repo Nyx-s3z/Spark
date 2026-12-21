@@ -28,19 +28,50 @@ const isText = v => typeof v === "string";
 
 const aiLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, message: { error: "Too many AI requests. Please wait a little and try again." } });
 
+async function requestAI(prompt) {
+  const provider = (process.env.AI_PROVIDER || "groq").toLowerCase();
+  const model = process.env.AI_MODEL;
+  let url, headers, body;
+
+  if (provider === "groq") {
+    const key = process.env.GROQ_API_KEY;
+    if (!key || !model) throw Object.assign(new Error("Set GROQ_API_KEY and AI_MODEL on the server."), { status: 503 });
+    url = "https://api.groq.com/openai/v1/chat/completions";
+    headers = { "Content-Type": "application/json", "Authorization": "Bearer " + key };
+    body = { model, messages: [{ role: "user", content: prompt }], max_tokens: 600 };
+  } else if (provider === "gemini") {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key || !model) throw Object.assign(new Error("Set GEMINI_API_KEY and AI_MODEL on the server."), { status: 503 });
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent";
+    headers = { "Content-Type": "application/json", "x-goog-api-key": key };
+    body = { contents: [{ parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 600 } };
+  } else {
+    throw Object.assign(new Error("AI_PROVIDER must be either groq or gemini."), { status: 503 });
+  }
+
+  const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    console.error("AI provider returned", response.status, data.error?.message || "an error");
+    throw Object.assign(new Error("The AI provider could not complete the request. Check the server AI settings."), { status: 502 });
+  }
+  const answer = provider === "groq"
+    ? data.choices?.[0]?.message?.content
+    : data.candidates?.[0]?.content?.parts?.map(part => part.text || "").join("");
+  if (typeof answer !== "string" || !answer.trim()) throw Object.assign(new Error("The AI provider returned an unexpected response."), { status: 502 });
+  return answer.trim();
+}
+
 app.post("/api/ai", aiLimiter, async (req, res) => {
   const { prompt } = req.body || {};
   if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 4000) return res.status(400).json({ error: "Prompt must be between 1 and 4000 characters." });
-  const { AI_API_URL, AI_API_KEY, AI_MODEL } = process.env;
-  if (!AI_API_URL || !AI_API_KEY || !AI_MODEL) return res.status(503).json({ error: "Spark AI has not been configured yet. Set AI_API_URL, AI_API_KEY, and AI_MODEL on the server." });
   try {
-    const response = await fetch(AI_API_URL, { method: "POST", headers: { "Content-Type": "application/json", "Authorization": "Bearer " + AI_API_KEY }, body: JSON.stringify({ model: AI_MODEL, messages: [{ role: "user", content: prompt }], max_tokens: 600 }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) { console.error("AI provider returned", response.status, data.error?.message || "an error"); return res.status(502).json({ error: "The AI provider could not complete the request. Check the server AI settings." }); }
-    const answer = data.choices?.[0]?.message?.content;
-    if (typeof answer !== "string" || !answer.trim()) return res.status(502).json({ error: "The AI provider returned an unexpected response." });
-    res.json({ answer: answer.trim() });
-  } catch (error) { console.error("Spark AI request failed:", error.message); res.status(502).json({ error: "Spark could not reach the AI provider. Please try again." }); }
+    res.json({ answer: await requestAI(prompt.trim()) });
+  } catch (error) {
+    if (error.status === 503) return res.status(503).json({ error: error.message });
+    console.error("Spark AI request failed:", error.message);
+    res.status(502).json({ error: error.message || "Spark could not reach the AI provider. Please try again." });
+  }
 });
 
 app.post("/api/signup", limiter, async (req, res) => {
