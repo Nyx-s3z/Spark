@@ -145,6 +145,7 @@
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
     ['ask', 'Asks a question and waits for an answer. Store the answer in a variable.', 'var name = ask "your name?"\nprint name'],
     ['ai', 'Sends a prompt to Spark AI and returns its response. Requires AI settings on the Spark server.', 'let answer = ai("Explain gravity simply")\\nprint answer'],
+    ['AI provider setup', 'Configure the server to use your own Groq or Gemini account. Set AI_PROVIDER to groq or gemini, AI_MODEL to a model available to your account, and the matching GROQ_API_KEY or GEMINI_API_KEY in the server environment. Never put API keys in Spark code or exported HTML.', 'AI_PROVIDER=groq\nAI_MODEL=your-model-id\nGROQ_API_KEY=your-private-key'],
     ['let / var', 'Creates a variable to save information. You can update it later.', 'let score = 0\nscore = score + 1\nprint score'],
     ['if / else', 'Runs different code depending on whether a condition is true.', 'if score is 1 {\n  print "one"\n} else if score is 2 {\n  print "two"\n} else {\n  print "other"\n}'],
     ['is / !is', 'Compares values. Spark also supports ==, !=, <, >, <=, and >=.', 'if name !is "sam" {\n  print "hi stranger"\n}'],
