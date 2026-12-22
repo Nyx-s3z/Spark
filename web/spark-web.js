@@ -669,6 +669,7 @@
   ].flatMap(([kind,names])=>names.map(name=>[name,kind])));
 
   function highlightSPKExample(source){
+    try{
     const tokens=SparkCore.lex(source);
     let html="",cursor=0;
     const appendGap=gap=>{
@@ -703,6 +704,11 @@
     }
     appendGap(source.slice(cursor));
     return html;
+    }catch(error){
+      // Some Help examples are configuration or JavaScript snippets, not SPK.
+      // A failed tokenization must never prevent the Help list from rendering.
+      return escapeHTML(source);
+    }
   }
   function highlightSPCExample(source){
     try{
@@ -731,7 +737,7 @@
     $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):highlightSPKExample(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
   function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables and data</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions and imports</span><span><b class=elements>Green</b> elements and UI</span><span><b class=behavior>Pink</b> events and navigation</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
-  function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
+  function openHelp(){ $("help").hidden=false;$("search").value="";setHelpMode(helpMode);$("search").focus(); }
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
   code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
   code.addEventListener("keydown",event=>{
