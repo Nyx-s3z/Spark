@@ -92,7 +92,7 @@
     try{
       const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
       if(thisRun!==runVersion)return;
-      engine=result;if(spcSource){try{SparkSPC.apply(frame.contentDocument,spcSource);}catch(error){log("SPC error: "+error.message);}}$("run").classList.add("running");log("[Spark program finished]");
+      engine=result;if(spcSource){try{SparkSPC.apply(frame.contentDocument,spcSource);SparkSPC.apply(document,spcSource);}catch(error){log("SPC error: "+error.message);}}$("run").classList.add("running");log("[Spark program finished]");
     }catch(error){if(thisRun!==runVersion)return;log("Error: "+error.message);if(error.at!==undefined)log("Line "+(readSource().slice(0,error.at).split("\n").length));}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
@@ -105,7 +105,7 @@
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
     currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
-    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.apply(frame.contentDocument,content);}catch(error){log("SPC error: "+error.message);}}}
+    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.apply(frame.contentDocument,content);SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
   }
   function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();}
