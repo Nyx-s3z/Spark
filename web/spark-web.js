@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
-  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[];
+  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),spcSource="",currentSupported=true,currentKind="spk";
   const terminalSession=SparkCore.createSession();
   const keywords={let:"vars",var:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",on:"behavior",click:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -83,22 +83,24 @@
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
   function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
-    if(currentName.toLowerCase().endsWith(".spc")){log("[SPC files are customization files, not executable SPK programs.]");return;}
+    if(!currentSupported){log("[Unsupported file type. Open a .spk or .spc file.]");return;}if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(frame.contentDocument,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
     try{
       const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
       if(thisRun!==runVersion)return;
-      engine=result;$("run").classList.add("running");log("[Spark program finished]");
+      engine=result;if(spcSource){try{SparkSPC.apply(frame.contentDocument,spcSource);}catch(error){log("SPC error: "+error.message);}}$("run").classList.add("running");log("[Spark program finished]");
     }catch(error){if(thisRun!==runVersion)return;log("Error: "+error.message);if(error.at!==undefined)log("Line "+(readSource().slice(0,error.at).split("\n").length));}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
-  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\n";}
+  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
-    code.textContent=await file.text();currentName=file.name;dirty=false;updateName();paint();stop();$("openFile").value="";$("openFolderInput").value="";
-    hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
-    if(currentName.toLowerCase().endsWith(".spc"))log("[SPC customization file loaded. Edit and save it; SPC preview application is being introduced separately.]");
+    const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
+    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
+    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.parse(SparkSPC.lex(content));if(frame.contentDocument?.body)SparkSPC.apply(frame.contentDocument,content);log("[SPC customization parsed and applied to the current preview.]");}catch(error){log("SPC error: "+error.message);}}}
+    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
   }
   function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();}
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
@@ -131,7 +133,7 @@
     a.href=url;a.download=(currentName.endsWith(".spk")?currentName.slice(0,-4):currentName)+".html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
     log("[Exported standalone website: "+a.download+"]");
   }
-  function saveFile(){const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
@@ -259,10 +261,10 @@
     const activeDocs=helpMode==="spc"?spcDocs:docs;\n    const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
     $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(docKinds[name]||"")+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches. Try a command name like <b>print</b>, <b>repeat</b>, or <b>button</b>.</p>';
   }
-  function openHelp(){ $("help").hidden=false;$("search").value="";showDocs();$("search").focus(); }
+  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style=\"color:#c4a1ff\">Pastel purple: commands</span><span style=\"color:#a8d8ff\">Pastel blue: values</span><span style=\"color:#f6a6c1\">Pastel pink: hex colors</span><span style=\"color:#b8e6c1\">Pastel green: numbers</span>";showDocs();}\n  function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").focus(); }
 
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
-  code.addEventListener("input",()=>{dirty=true;updateName();paint();});
+  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
   });
