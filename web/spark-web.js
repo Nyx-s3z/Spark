@@ -83,6 +83,7 @@
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
   function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
+    if(currentName.toLowerCase().endsWith(".spc")){log("[SPC files are customization files, not executable SPK programs.]");return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
     try{
       const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
@@ -95,7 +96,7 @@
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
-    code.textContent=await file.text();currentName=file.name;dirty=false;updateName();paint();stop();event.target.value="";
+    code.textContent=await file.text();currentName=file.name;dirty=false;updateName();paint();stop();$("openFile").value="";$("openFolderInput").value="";
     hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
     if(currentName.toLowerCase().endsWith(".spc"))log("[SPC customization file loaded. Edit and save it; SPC preview application is being introduced separately.]");
   }
@@ -111,7 +112,7 @@
   }
   $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFolderInput").addEventListener("change",event=>{
-    projectFiles=Array.from(event.target.files||[]).filter(file=>/\\.(spk|spc)$/i.test(file.name));
+    projectFiles=Array.from(event.target.files||[]).filter(file=>/\.(spk|spc)$/i.test(file.name));
     renderProjectFiles();event.target.value="";
     if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" Spark files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];loadProjectFile(main);}
     else log("[No .spk or .spc files found in that folder.]");
@@ -130,7 +131,7 @@
     a.href=url;a.download=(currentName.endsWith(".spk")?currentName.slice(0,-4):currentName)+".html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
     log("[Exported standalone website: "+a.download+"]");
   }
-  function saveFile(){const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  function saveFile(){const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
