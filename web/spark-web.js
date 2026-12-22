@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
-  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),spcSource="",currentSupported=true,currentKind="spk";
+  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk";
   const terminalSession=SparkCore.createSession();
   const keywords={let:"vars",var:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",on:"behavior",click:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -33,6 +33,7 @@
       catch(error){code.textContent=source;}
       restoreCaret(offset);return;
     }
+    if(currentKind!=="spk"){code.textContent=source;restoreCaret(offset);return;}
     const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{
       const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\d+(?:\.\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\],;=+*/%<>!-])$/.test(part)?"op":"");
@@ -86,9 +87,9 @@
     return new Promise(resolve=>{let box=null;waitingForInput=answer=>{waitingForInput=null;box?.remove();ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};const doc=frame.contentDocument;if(doc?.body)box=askBox(doc,stack[stack.length-1]||doc.body,question,answer=>{log(answer);waitingForInput?.(answer);});else terminal.focus();});
   }
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
-  function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
-  async function run(keep){
-    if(!currentSupported){log("[Unsupported file type. Open a .spk or .spc file.]");return;}
+  function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}  async function run(keep){
+    if(!currentSupported){log("[Unsupported file type. Open a supported text file.]");return;}
+    if(currentKind!=="spk"&&currentKind!=="spc"){log("[Only .spk files can run. Other files are editable project files.]");return;}
     if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(frame.contentDocument,spcSource);SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
     try{
@@ -106,7 +107,7 @@
     if(!projectFiles.includes(file))projectFiles.push(file);
     renderProjectFiles();
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
-    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=file.sparkPath?file.sparkPath.split("/").slice(0,-1).join("/"):"";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.apply(frame.contentDocument,content);SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
@@ -115,8 +116,39 @@
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
   function renderProjectFiles(){
     const host=$("projectFiles");host.replaceChildren();
-    projectFiles.forEach(file=>{const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";const ext=file.name.split(".").pop().toLowerCase();item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":"📄 ")+(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);item.onclick=()=>loadProjectFile(file);host.append(item);});
+    projectFiles.forEach(file=>{
+      const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";
+      const ext=file.name.split(".").pop().toLowerCase();
+      const path=file.sparkPath||(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);
+      item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":"📄 ")+path;item.onclick=()=>loadProjectFile(file);host.append(item);
+    });
   }
+  function createProjectFile(){
+    const name=prompt("New file name (include its extension):","main.js");if(!name)return;
+    const clean=name.trim().replace(/^\/+|\\/g,"");if(!clean||clean.split("/").includes(".."))return;
+    const path=activeFolder?activeFolder+"/"+clean:clean;
+    if(projectFiles.some(file=>(file.sparkPath||file.name)===path)){log("[That file already exists.]");return;}
+    const file=new File([""],clean.split("/").pop(),{type:"text/plain"});Object.defineProperty(file,"sparkPath",{value:path});
+    projectFiles.push(file);projectContents.set(file,"");renderProjectFiles();loadProjectFile(file);$("addProjectMenu").classList.add("hidden");
+  }
+  function createProjectFolder(){
+    const name=prompt("New folder name:","components");if(!name)return;
+    const clean=name.trim().replace(/^\/+|\\/g,"");if(!clean||clean.split("/").includes(".."))return;
+    activeFolder=activeFolder?activeFolder+"/"+clean:clean;
+    $("addProjectMenu").classList.add("hidden");log("[Folder selected: "+activeFolder+"]");
+  }
+  function importProjectFiles(files){
+    for(const file of files){const path=activeFolder?activeFolder+"/"+file.name:file.name;
+      if(projectFiles.some(existing=>(existing.sparkPath||existing.name)===path))continue;
+      Object.defineProperty(file,"sparkPath",{value:path,configurable:true});projectFiles.push(file);
+    }
+    renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Added "+files.length+" file(s) to the project.]");
+  }
+  $("addProjectBtn").onclick=()=>$("addProjectMenu").classList.toggle("hidden");
+  $("createProjectFile").onclick=createProjectFile;$("createProjectFolder").onclick=createProjectFolder;
+  $("importProjectFiles").onclick=()=>{$("addProjectMenu").classList.add("hidden");$("addFilesInput").click();};
+  $("addFilesInput").addEventListener("change",event=>{importProjectFiles(Array.from(event.target.files||[]));event.target.value="";});
+  document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
   $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFolderInput").addEventListener("change",async event=>{
     projectFiles=Array.from(event.target.files||[]);projectContents.clear();spcSource="";
@@ -177,8 +209,7 @@
   }
   function projectExportName(){return currentName.replace(/\.[^.]+$/,"")||"spark-project";}
   async function collectProjectFiles(spk,spc,html,css){
-    const files=[],seen=new Set(),base=projectExportName();
-    for(const file of projectFiles){
+    const files=[],seen=new Set(),base=projectExportName();    for(const file of projectFiles){
       const path=file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name;
       if(!path||seen.has(path))continue;seen.add(path);
       files.push({name:path,bytes:new Uint8Array(await file.arrayBuffer())});
@@ -238,7 +269,7 @@
   function closeExportModal(){
     $("exportModal").hidden=true;document.body.classList.remove("export-open");
   }
-  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const source=readSource();if(activeFile)projectContents.set(activeFile,source);const blob=new Blob([source],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
@@ -267,8 +298,7 @@
     if(event.key!=="Enter")return;event.preventDefault();const value=terminal.value;terminal.value="";
     if(waitingForInput&&/^spk\s+(stop|finish)\s*$/i.test(value.trim())){stop();log("[Spark program stopped]");}
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
-    else terminalCommand(value);
-  });
+    else terminalCommand(value);  });
   $("export").onclick=openExportModal;$("closeExport").onclick=closeExportModal;$("exportModal").addEventListener("click",event=>{if(event.target===$("exportModal"))closeExportModal();});document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("exportModal").hidden)closeExportModal();});$("exportHtml").onclick=()=>{closeExportModal();exportChoice("html");};$("exportCss").onclick=()=>{closeExportModal();exportChoice("css");};$("exportZip").onclick=()=>{closeExportModal();exportChoice("zip");};$("exportFolder").onclick=()=>{closeExportModal();exportChoice("folder");};$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
   
   const docs = [
@@ -342,7 +372,7 @@
   function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
-  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;updateName();paint();});
+  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
   });
