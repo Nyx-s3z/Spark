@@ -358,10 +358,30 @@
   ];
   let helpMode="spk";
   const docKinds = {'print':'output','ask':'output','let / var':'vars','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','func / return':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','on click':'behavior','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
+  function highlightSPCExample(source){
+    try{
+      const tokens=SparkSPC.lex(source);
+      let html="",lineHasWord=false;
+      for(let i=0;i<tokens.length-1;i++){
+        const token=tokens[i],next=tokens[i+1],raw=source.slice(token.at,next.at);
+        if(token.type==="space"){html+=escapeHTML(raw);if(raw.includes("\n"))lineHasWord=false;continue;}
+        let cls="";
+        if(token.type==="word"){cls=lineHasWord?"spc-value":"spc-command";lineHasWord=true;}
+        else if(token.type==="string")cls="spc-value";
+        else if(token.type==="color")cls="spc-color";
+        else if(token.type==="number")cls="spc-number";
+        else if(token.type==="comment")cls="spc-comment";
+        else if(token.type==="punct")cls="spc-punct";
+        if(token.type==="comment"&&raw.includes("\n"))lineHasWord=false;
+        html+=cls?'<span class="'+cls+'">'+escapeHTML(raw)+'</span>':escapeHTML(raw);
+      }
+      return html;
+    }catch(error){return escapeHTML(source);}
+  }
   function showDocs(){
     const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="spc"?spcDocs:docs;
     const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
-    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):escapeHTML(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
   function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
