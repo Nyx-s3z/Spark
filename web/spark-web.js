@@ -91,7 +91,7 @@
     if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     if(!["spk","js","mjs"].includes(currentKind)){log("[Open a .spk, .js, or .mjs project file to run it.]");return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";
-    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=buildWebsiteHTML(spk,css,scripts);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
+    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=await buildWebsiteHTML(spk,css,scripts);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
     catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");const state=$("saveState");if(state)state.textContent=dirty?"Unsaved changes":projectDirectoryHandle?("Saved to "+projectDirectoryHandle.name):"Not saved";}
@@ -178,8 +178,12 @@
     const result=SparkSPC.apply(doc,source);
     return result.css||"";
   }
-  function buildWebsiteHTML(source,spcCss,scripts=[]){
-    const coreCode=decodeURIComponent(Array.from(atob(EMBEDDED_SPARK_CORE),c=>"%"+c.charCodeAt(0).toString(16).padStart(2,"0")).join(""));
+  async function buildWebsiteHTML(source,spcCss,scripts=[]){
+    // Load the same interpreter file used by Studio instead of relying on a
+    // server-injected EMBEDDED_SPARK_CORE global (which may not be defined).
+    const coreResponse=await fetch(new URL("spark-core.js",document.baseURI));
+    if(!coreResponse.ok)throw new Error("Could not load Spark runtime ("+coreResponse.status+").");
+    const coreCode=await coreResponse.text();
     const runtime='(function(){const source=__SPARK_SOURCE__;let stopped=false;window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="spark:stop")stopped=true;});window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:event.message},"*");});const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="spark:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"spark:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>stopped};SparkCore.execute(source,host).then(async result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});window.Spark={version:"1.0",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};window.dispatchEvent(new CustomEvent("spark:ready",{detail:{version:"1.0"}}));for(const item of __SPARK_SCRIPTS__){await new Promise(resolve=>{const script=document.createElement("script");if(item.type==="module")script.type="module";if(item.src){script.src=item.src;script.async=false;}else script.textContent=item.code;script.onload=resolve;script.onerror=()=>{console.error("JavaScript file failed: "+item.path);resolve();};document.body.append(script);if(!item.src&&item.type!=="module")resolve();});}}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:error.message},"*");console.error(error);});})();';
     const safeScripts=JSON.stringify(scripts).replace(/</g,"\\u003c");
     const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts);
@@ -229,7 +233,7 @@
     const {spk,spc}=getProjectSources(),base=projectExportName();
     if(choice==="html"){
       if(!spk){log("[Open a .spk file to export HTML.]");return;}
-      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),html=buildWebsiteHTML(spk,css,scripts);
+      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),html=await buildWebsiteHTML(spk,css,scripts);
       downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),base+".html");
       log("[Exported "+base+".html]");return;
     }
@@ -240,7 +244,7 @@
       log("[Exported "+base+".css]");return;
     }
     if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
-    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=buildWebsiteHTML(spk,css,runtimeScripts);
+    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=await buildWebsiteHTML(spk,css,runtimeScripts);
     let folderRequest=null;
     if(choice==="folder"&&window.showDirectoryPicker){
       try{folderRequest=window.showDirectoryPicker({mode:"readwrite"});}
