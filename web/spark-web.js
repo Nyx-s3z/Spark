@@ -109,7 +109,7 @@
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
   }
-  function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();} 
+  function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;projectDirectoryHandle=null;$("openFile").click();} 
   function openFileModal(){$("fileModal").hidden=false;document.body.classList.add("export-open");$("closeFileModal").focus();}
   function closeFileModal(){$("fileModal").hidden=true;document.body.classList.remove("export-open");}
   $("openNew").onclick=openFileModal;$("closeFileModal").onclick=closeFileModal;
