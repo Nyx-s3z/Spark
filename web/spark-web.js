@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
-  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk";
+  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk",projectDirectoryHandle=null,saveInProgress=false,saveChordTimer=null,saveChordPending=false;
   const terminalSession=SparkCore.createSession();
   const keywords={let:"vars",var:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",on:"behavior",click:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -94,10 +94,10 @@
     try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=buildWebsiteHTML(spk,css,scripts);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
     catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
-  function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
+  function updateName(){$("filename").textContent=currentName+(dirty?" •":"");const state=$("saveState");if(state)state.textContent=dirty?"Unsaved changes":projectDirectoryHandle?("Saved to "+projectDirectoryHandle.name):"Not saved";}
   function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";activeFile=null;currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
-  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
-  function newJsFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";currentSupported=true;currentKind="js";currentName="untitled.js";spcSource="";code.contentEditable="true";code.textContent=source;const virtualFile=new File([source],currentName,{type:"text/javascript"});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,source);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";}
+  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
+  function newJsFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";currentSupported=true;currentKind="js";currentName="untitled.js";spcSource="";code.contentEditable="true";code.textContent=source;const virtualFile=new File([source],currentName,{type:"text/javascript"});Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,source);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
@@ -159,7 +159,7 @@
   document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
   
   $("openFolderInput").addEventListener("change",async event=>{
-    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";
+    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";projectDirectoryHandle=null;
     for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
     if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===projectPath(main).replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
@@ -272,7 +272,71 @@
   function closeExportModal(){
     $("exportModal").hidden=true;document.body.classList.remove("export-open");
   }
-  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const source=readSource();if(activeFile)projectContents.set(activeFile,source);const blob=new Blob([source],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=currentName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  async function saveFile(){
+    if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}
+    if(saveInProgress)return;
+    if(!window.showDirectoryPicker){log("[Saving directly to folders requires a supported desktop browser such as Chrome or Edge. Use Export as a fallback.]");return;}
+    saveInProgress=true;
+    try{
+      // The picker is opened directly from the Save click so the browser can grant folder access.
+      if(!projectDirectoryHandle){
+        try{projectDirectoryHandle=await window.showDirectoryPicker({mode:"readwrite"});}
+        catch(error){if(error.name==="AbortError"){log("[Save cancelled.]");return;}throw error;}
+      }
+      let permission=await projectDirectoryHandle.queryPermission({mode:"readwrite"});
+      if(permission!=="granted")permission=await projectDirectoryHandle.requestPermission({mode:"readwrite"});
+      if(permission!=="granted"){log("[Folder permission was not granted. Nothing was saved.]");return;}
+
+      // New SPK files are added to the project when first saved.
+      if(!activeFile){
+        const virtualFile=new File([readSource()],currentName,{type:"text/plain"});
+        Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});
+        projectFiles.push(virtualFile);activeFile=virtualFile;
+      }
+      projectContents.set(activeFile,readSource());
+
+      const entries=[],seen=new Set(),folders=new Set(projectFolders);
+      for(const file of projectFiles){
+        const path=projectPath(file);
+        if(!path||seen.has(path))continue;
+        const parts=path.replaceAll(String.fromCharCode(92),"/").split("/").filter(Boolean);
+        if(!parts.length||parts.some(part=>part==="."||part===".."))throw new Error("Unsafe project path: "+path);
+        let parent="";
+        for(const part of parts.slice(0,-1)){parent=parent?parent+"/"+part:part;folders.add(parent);}
+        const content=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):null);
+        const bytes=content!==null?new TextEncoder().encode(content):new Uint8Array(await file.arrayBuffer());
+        entries.push({path:parts.join("/"),bytes});seen.add(path);
+      }
+
+      // Preserve folders even when they are currently empty.
+      for(const folder of Array.from(folders).sort((a,b)=>a.split("/").length-b.split("/").length)){
+        const parts=folder.split("/").filter(Boolean);
+        if(!parts.length||parts.some(part=>part==="."||part===".."))continue;
+        let dir=projectDirectoryHandle;
+        for(const part of parts)dir=await dir.getDirectoryHandle(part,{create:true});
+      }
+
+      for(const entry of entries){
+        const parts=entry.path.split("/");
+        let dir=projectDirectoryHandle;
+        for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});
+        const handle=await dir.getFileHandle(parts[parts.length-1],{create:true});
+        const writable=await handle.createWritable();
+        await writable.write(entry.bytes);
+        await writable.close();
+      }
+
+      dirty=false;
+      updateName();
+      renderProjectFiles();
+      log("[Saved "+entries.length+" project file(s) to "+projectDirectoryHandle.name+".]");
+    }catch(error){
+      log("[Save failed: "+(error&&error.message?error.message:String(error))+" ]");
+      updateName();
+    }finally{
+      saveInProgress=false;
+    }
+  }
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
@@ -405,6 +469,18 @@
   code.addEventListener("paste",event=>{
     event.preventDefault();insertTextAtCaret(event.clipboardData.getData("text/plain"));
   });
-  document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){event.preventDefault();saveFile();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="o"){event.preventDefault();openFile();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="f"){event.preventDefault();openHelp();}if(event.key==="F5"){event.preventDefault();run();}if(event.key==="Escape")$("help").hidden=true;});
+  document.addEventListener("keydown",event=>{
+    const key=event.key.toLowerCase(),modifier=event.ctrlKey||event.metaKey;
+    if(saveChordPending){
+      if(key==="s"&&!modifier){event.preventDefault();clearTimeout(saveChordTimer);saveChordTimer=null;saveChordPending=false;saveFile();return;}
+      if(key!=="control"&&key!=="meta"&&key!=="shift"){clearTimeout(saveChordTimer);saveChordTimer=null;saveChordPending=false;}
+    }
+    if(modifier&&key==="k"){event.preventDefault();saveChordPending=true;clearTimeout(saveChordTimer);saveChordTimer=setTimeout(()=>{saveChordPending=false;saveChordTimer=null;},1500);log("[Save shortcut: press S to save the project.]");return;}
+    if(modifier&&key==="s"){event.preventDefault();saveFile();return;}
+    if(modifier&&key==="o"){event.preventDefault();openFile();return;}
+    if(modifier&&key==="f"){event.preventDefault();openHelp();return;}
+    if(event.key==="F5"){event.preventDefault();run();}
+    if(event.key==="Escape")$("help").hidden=true;
+  });
   paint();updateName();ps.textContent=">";clearPreview();
 })();
