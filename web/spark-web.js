@@ -273,7 +273,6 @@
     $("exportModal").hidden=true;document.body.classList.remove("export-open");
   }
   async function saveFile(){
-    if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}
     if(saveInProgress)return;
     if(!window.showDirectoryPicker){log("[Saving directly to folders requires a supported desktop browser such as Chrome or Edge. Use Export as a fallback.]");return;}
     saveInProgress=true;
@@ -293,7 +292,7 @@
         Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});
         projectFiles.push(virtualFile);activeFile=virtualFile;
       }
-      projectContents.set(activeFile,readSource());
+      if(currentSupported)projectContents.set(activeFile,readSource());
 
       const entries=[],seen=new Set(),folders=new Set(projectFolders);
       for(const file of projectFiles){
@@ -303,7 +302,7 @@
         if(!parts.length||parts.some(part=>part==="."||part===".."))throw new Error("Unsafe project path: "+path);
         let parent="";
         for(const part of parts.slice(0,-1)){parent=parent?parent+"/"+part:part;folders.add(parent);}
-        const content=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):null);
+        const content=file===activeFile&&currentSupported?readSource():(projectContents.has(file)?projectContents.get(file):null);
         const bytes=content!==null?new TextEncoder().encode(content):new Uint8Array(await file.arrayBuffer());
         entries.push({path:parts.join("/"),bytes});seen.add(path);
       }
