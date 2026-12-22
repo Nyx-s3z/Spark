@@ -4,8 +4,34 @@
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
   let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk",projectDirectoryHandle=null,saveInProgress=false,saveChordTimer=null,saveChordPending=false;
   const terminalSession=SparkCore.createSession();
-  const keywords={let:"vars",var:"vars",state:"vars",set:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",for:"flow",in:"flow",as:"interaction",option:"ui",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",function:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",icon:"ui",modal:"ui",tabs:"ui",tab:"ui",dropdown:"ui",checkbox:"ui",radio:"ui",component:"ui",on:"behavior",click:"behavior",delay:"behavior",show:"behavior",hide:"behavior",toggle:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling",array:"data",object:"data",push:"data",remove:"data",json:"data",storage:"data",session:"data",file:"data",clipboard:"data",fetch:"network",get:"network",post:"network",header:"network",await:"network",websocket:"network",url:"network",auth:"network",try:"flow",catch:"flow",import:"developer"};
+  const keywords={let:"vars",var:"vars",state:"vars",set:"vars",array:"vars",object:"vars",push:"vars",remove:"vars",json:"vars",storage:"vars",session:"vars",file:"vars",clipboard:"vars",length:"vars",split:"vars",print:"output",ask:"output",ai:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",for:"flow",in:"flow",is:"flow",not:"flow",and:"flow",or:"flow",try:"flow",catch:"flow",await:"flow",func:"func",function:"func",return:"func",math:"func",round:"func",floor:"func",random:"func",fetch:"func",get:"func",post:"func",header:"func",websocket:"func",url:"func",auth:"func",import:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",icon:"elements",modal:"elements",tabs:"elements",tab:"elements",dropdown:"elements",option:"elements",checkbox:"elements",radio:"elements",component:"elements",alert:"elements",confirm:"elements",focus:"elements",enable:"elements",disable:"elements",on:"behavior",click:"behavior",delay:"behavior",show:"behavior",hide:"behavior",toggle:"behavior",navigate:"behavior",reload:"behavior",back:"behavior",forward:"behavior",key:"behavior",as:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  function createSparkActions(doc,win){
+    const findElement=target=>{
+      const value=String(target??"").trim();
+      if(!value)throw new Error("Provide an element ID or CSS selector.");
+      let element=doc.getElementById(value.replace(/^#/,""));
+      if(!element){try{element=doc.querySelector(value);}catch{}}
+      if(!element)throw new Error('Could not find "'+value+'". Use an element ID or CSS selector.');
+      return element;
+    };
+    const findControl=target=>{
+      let element=findElement(target);
+      if(element.matches?.("label"))element=element.querySelector("input,select,textarea,button")||element;
+      return element;
+    };
+    return {
+      alert:message=>{if(typeof win.alert!=="function")throw new Error("Alerts are unavailable.");return win.alert(String(message));},
+      confirm:message=>{if(typeof win.confirm!=="function")throw new Error("Confirm dialogs are unavailable.");return win.confirm(String(message));},
+      focus:target=>{const element=findControl(target);if(typeof element.focus!=="function")throw new Error("That element cannot receive focus.");element.focus();return true;},
+      enable:target=>{const element=findControl(target);if(!("disabled" in element))throw new Error("That element cannot be enabled.");element.disabled=false;return true;},
+      disable:target=>{const element=findControl(target);if(!("disabled" in element))throw new Error("That element cannot be disabled.");element.disabled=true;return true;},
+      navigate:path=>{const value=String(path??"").trim(),lower=value.toLowerCase();if(!value||lower.startsWith("javascript:")||lower.startsWith("data:"))throw new Error("navigate() needs a safe URL or page path.");win.location.assign(value);return true;},
+      reload:()=>{win.location.reload();return true;},
+      back:()=>{win.history.back();return true;},
+      forward:()=>{win.history.forward();return true;}
+    };
+  }
   function readSource(){return code.textContent.replace(/\u00a0/g," ");}
   function caretOffset(){
     const selection=document.getSelection();
@@ -115,7 +141,7 @@
     const control=item.matches("input,select")?item:item.querySelector?.("[data-spark-input]");
     if(control?.dataset.sparkInput)control.addEventListener("input",()=>terminalEngine?.runInput(control.dataset.sparkInput,control.type==="checkbox"||control.type==="radio"?control.checked:control.value));
   }
-  frame.setAttribute("sandbox","allow-scripts allow-downloads");
+  frame.setAttribute("sandbox","allow-scripts allow-downloads allow-modals");
   window.addEventListener("message",async event=>{
     if(event.source!==frame.contentWindow||!event.data||typeof event.data!=="object")return;
     const data=event.data,reply=payload=>frame.contentWindow?.postMessage(payload,"*");
@@ -311,6 +337,7 @@
         link.href=url;link.download=name||"spark-export.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);return true;
       }
       const host={
+        ...createSparkActions(document,window),
         print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},
         ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),
         draw,
@@ -332,7 +359,7 @@
     })();`;
     const safeScripts=JSON.stringify(scripts).replace(/</g,"\\u003c");
     const safeModules=JSON.stringify(modules).replace(/</g,"\\u003c");
-    const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts).replace("__SPARK_MODULES__",()=>safeModules);
+    const boot=askBox.toString()+";"+createSparkActions.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts).replace("__SPARK_MODULES__",()=>safeModules);
     const safeCore=coreCode.split("</script").join("<\\/script"),safeBoot=boot.split("</script").join("<\\/script");
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input,select{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
   }
@@ -504,7 +531,7 @@
     }
     log("> "+command);
     try{
-      const result=await SparkCore.execute(command,{print:log,ask,draw,ai:requestAI,shouldStop:()=>false},terminalSession);
+      const result=await SparkCore.execute(command,{...createSparkActions(document,window),print:log,ask,draw,ai:requestAI,shouldStop:()=>false},terminalSession);
       terminalEngine=result;
     }catch(error){log("Error: "+error.message);}
   }
@@ -520,7 +547,7 @@
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
     ['ask', 'Asks a question and waits for an answer. Store the answer in a variable.', 'var name = ask "your name?"\nprint name'],
-    ['ai', 'Sends a prompt to Spark AI and returns its response. Requires AI settings on the Spark server.', 'let answer = ai("Explain gravity simply")\\nprint answer'],
+    ['ai', 'Sends a prompt to Spark AI and returns its response. Requires AI settings on the Spark server.', 'let answer = ai("Explain gravity simply")\nprint answer'],
     ['AI provider setup', 'Configure the Spark server with Groq or Gemini. In Render, open your Spark server service, choose Environment, and add the variables below. Save changes and wait for the service to redeploy. Never put API keys in Spark code, browser code, exported HTML, or GitHub.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
     ['Find an AI model', 'For Groq, open Groq Console and go to Models or the model list. Choose a model that supports text generation or chat completions, then copy its exact model ID into AI_MODEL. Do not choose text-to-speech, transcription, or audio-only models for ai(). Example text model ID: openai/gpt-oss-120b. Model availability can change.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b'],
     ['Groq setup', 'Create a Groq API key in Groq Console. In the Spark server environment, set AI_PROVIDER to groq, AI_MODEL to a text-generation model ID, and GROQ_API_KEY to your private key. Keep the key secret. Example model ID shown below; check Groq Console to confirm it is currently available to your account.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
@@ -544,8 +571,8 @@
     ['link', 'Creates a clickable link.', 'link "Visit Google" "https://google.com"'],
     ['input', 'Adds a text input field to the webpage.', 'input "Enter your name"'],
     ['container', 'Groups webpage elements inside a bordered box.', 'container {\n  heading "Inside a box"\n  text "Grouped content"\n}'],
-    ['style', 'Changes the last created element using a CSS property and value.', 'button "Blue button"\nstyle "background" "blue"'],
-    ['on click', 'Runs Spark code when the last created element is clicked.', 'button "Click me"\non click {\n  print "You clicked it!"\n}'],
+    ['style', 'Changes the last created element using a CSS property and value.', 'button "Blue button" { print "Blue" }\nstyle "background" "blue"'],
+    ['on click', 'Runs Spark code when the last created element is clicked.', 'button "Click me" { }\non click {\n  print "You clicked it!"\n}'],
     ['background', 'Changes the preview or webpage background color.', 'background "black"'],
     ['color', 'Changes the text color of the last element.', 'heading "Hi"\ncolor "purple"'],
     ['size', 'Sets the text size of the last element.', 'text "Big"\nsize 30'],
@@ -591,7 +618,21 @@
     [    "auth.login", "Signs in with the Spark server account API. Provide an email and password; the server sets a secure session cookie.", "let result = await auth.login(\"you@example.com\", \"your-password\")"],
     [    "auth.signup", "Creates an account through the Spark server account API.", "let result = await auth.signup(\"username\", \"you@example.com\", \"your-password\")"],
     [    "auth.logout / auth.me", "Signs out of the current Spark session, or retrieves the signed-in user.", "let current = await auth.me()\nlet result = await auth.logout()"],
-    [    "import", "Loads another .spk file from the project and runs it in the same program scope. Imported files are included in project preview and exports.", "import \"helpers.spk\""]
+    [    "import", "Loads another .spk file from the project and runs it in the same program scope. Imported files are included in project preview and exports.", "import \"helpers.spk\""],
+    ["alert","Shows a browser alert message. Usually place it inside a button block or an on click handler so it appears after a user action.","button \"Show message\" {\n  alert(\"Hello from Spark!\")\n}"],
+    ["confirm","Shows a yes-or-no confirmation dialog and returns true when the visitor confirms. Use the result in an if statement.","button \"Continue\" {\n  if confirm(\"Continue?\") {\n    print \"Continuing\"\n  } else {\n    print \"Cancelled\"\n  }\n}"],
+    ["focus","Moves keyboard focus to an element by its ID or CSS selector. Name inputs with as so Spark can find them.","input \"Your name\" as \"username\"\nbutton \"Focus name\" {\n  focus(\"username\")\n}"],
+    ["enable","Enables a form control by its ID or CSS selector. Works with named inputs, checkboxes, radios, and dropdowns.","input \"Your name\" as \"username\"\nbutton \"Enable name field\" {\n  enable(\"username\")\n}"],
+    ["disable","Disables a form control by its ID or CSS selector. Works with named inputs, checkboxes, radios, and dropdowns.","input \"Your name\" as \"username\"\nbutton \"Disable name field\" {\n  disable(\"username\")\n}"],
+    ["navigate","Navigates the current page to a URL or a page path. Use it inside a button or on click handler for user-triggered navigation.","button \"Open About\" {\n  navigate(\"/about\")\n}"],
+    ["reload","Reloads the current page. Usually call it from a button block or on click handler.","button \"Reload page\" {\n  reload()\n}"],
+    ["back","Goes to the previous page in the browser history.","button \"Go back\" {\n  back()\n}"],
+    ["forward","Goes to the next page in the browser history, when one is available.","button \"Go forward\" {\n  forward()\n}"],
+    ["length","Returns the number of characters in a string or the number of items in an array.","let word = \"Spark\"\nprint length(word)"],
+    ["split","Splits text into an array wherever the separator appears.","let colors = split(\"red,green,blue\", \",\")\nprint colors[0]"],
+    ["math.round","Rounds a number to the nearest whole number.","print math.round(4.6)"],
+    ["math.floor","Rounds a number down to the nearest whole number.","print math.floor(4.9)"],
+    ["math.random","Returns a random whole number from the inclusive range. Use a hyphen between the limits, such as math.random(1-10).","print math.random(1-10)"]
   );
   const spcDocs = [
     ["SPC overview","SPC files customize presentation. Keep logic in .spk and appearance in .spc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
@@ -617,7 +658,52 @@
     ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import SPC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.spc\""]
   ];
   let helpMode="spk";
-  const docKinds = {'print':'output','ask':'output','let / var':'vars','state / set':'interaction','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','for / in':'interaction','func / return':'func','function':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','icon':'ui','modal':'ui','tabs / tab':'ui','dropdown / option':'ui','checkbox':'ui','radio':'ui','component':'ui','on click':'behavior','on input':'interaction','on key':'interaction','delay':'interaction','show / hide / toggle':'interaction','array':'data','push':'data','remove':'data','object':'data','json.parse / json.stringify':'data','storage.set / storage.get / storage.remove':'data','session.set / session.get / session.remove':'data','file.read':'data','file.write':'data','clipboard.copy':'data','fetch':'network','get':'network','post':'network','header':'network','await':'network','try / catch':'flow','websocket.connect':'network','url.get':'network','auth.login':'network','auth.signup':'network','auth.logout / auth.me':'network','import':'developer','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
+  const docKinds = Object.fromEntries([
+    ["output",["print","ask","ai"]],
+    ["vars",["let / var","state / set","array","push","remove","object","json.parse / json.stringify","storage.set / storage.get / storage.remove","session.set / session.get / session.remove","file.read","file.write","clipboard.copy","length","split"]],
+    ["flow",["if / else","is / !is","and / or / not","repeat","while","for / in","try / catch","# comment"]],
+    ["func",["func / return","function","math","math.round","math.floor","math.random","fetch","get","post","header","await","websocket.connect","url.get","auth.login","auth.signup","auth.logout / auth.me","import","AI provider setup","Find an AI model","Groq setup","Gemini setup","Where AI settings go","AI key safety","JavaScript project files"]],
+    ["elements",["window","page","title","heading","text","image","link","input","container","button","icon","modal","tabs / tab","dropdown / option","checkbox","radio","component","alert","confirm","focus","enable","disable"]],
+    ["behavior",["on click","on input","on key","delay","show / hide / toggle","navigate","reload","back","forward"]],
+    ["styling",["background","style","color","size","font","align","round"]]
+  ].flatMap(([kind,names])=>names.map(name=>[name,kind])));
+
+  function highlightSPKExample(source){
+    const tokens=SparkCore.lex(source);
+    let html="",cursor=0;
+    const appendGap=gap=>{
+      let start=0;
+      while(start<gap.length){
+        const hash=gap.indexOf("#",start);
+        if(hash<0){html+=escapeHTML(gap.slice(start));break;}
+        html+=escapeHTML(gap.slice(start,hash));
+        const lineEnd=gap.indexOf("\n",hash);
+        const stop=lineEnd<0?gap.length:lineEnd;
+        html+='<span class="com">'+escapeHTML(gap.slice(hash,stop))+'</span>';
+        if(lineEnd<0)break;
+        html+="\n";start=lineEnd+1;
+      }
+    };
+    for(const token of tokens){
+      if(token.type==="end")break;
+      appendGap(source.slice(cursor,token.at));
+      let end=token.at+String(token.value).length;
+      if(token.type==="str"){
+        end=token.at+1;
+        while(end<source.length){
+          if(source.charCodeAt(end)===92){end+=2;continue;}
+          if(source[end]==='"'){end++;break;}
+          end++;
+        }
+      }
+      const raw=source.slice(token.at,end);
+      const kind=token.type==="str"?"str":token.type==="num"?"num":token.type==="name"?keywords[token.value]:token.type==="sym"?"op":"";
+      html+=kind?'<span class="'+kind+'">'+escapeHTML(raw)+'</span>':escapeHTML(raw);
+      cursor=end;
+    }
+    appendGap(source.slice(cursor));
+    return html;
+  }
   function highlightSPCExample(source){
     try{
       const tokens=SparkSPC.lex(source);
@@ -642,9 +728,9 @@
   function showDocs(){
     const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="spc"?spcDocs:docs;
     const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
-    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):escapeHTML(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):highlightSPKExample(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
-  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span><span><b class=ui>Violet</b> UI</span><span><b class=interaction>Sky</b> interaction</span><span><b class=data>Mint</b> data</span><span><b class=network>Gold</b> internet</span><span><b class=developer>Rose</b> imports</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
+  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables and data</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions and imports</span><span><b class=elements>Green</b> elements and UI</span><span><b class=behavior>Pink</b> events and navigation</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
   code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
