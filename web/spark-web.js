@@ -88,6 +88,8 @@
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
   function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
+    if(!currentSupported){log("[Unsupported file type. Open a .spk or .spc file.]");return;}
+    if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(frame.contentDocument,spcSource);SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
     try{
       const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
