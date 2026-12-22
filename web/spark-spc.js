@@ -31,7 +31,7 @@
     tokens=tokens.filter(t=>t.type!=="space"&&t.type!=="comment");
     let p=0;const peek=()=>tokens[p],take=()=>tokens[p++],is=v=>peek().value===v;
     const fail=message=>{const t=peek();throw Object.assign(new Error("Line "+t.line+": "+message),{at:t.at});};
-    function values(){const a=[];while(!["eof",";","}","{"].includes(peek().value)&&peek().line===tokens[p-1].line){a.push(take());}return a;}
+    function values(){const a=[];while(peek().type!=="eof"&&![";","}","{"].includes(peek().value)&&peek().line===tokens[p-1].line){a.push(take());}return a;}
     function block(){if(!is("{"))fail('expected "{"');take();const body=[];while(!is("}")){if(peek().type==="eof")fail('expected "}"');body.push(statement());}take();return body;}
     function statement(){
       const t=take();if(t.type!=="word")fail("expected a customization command");
