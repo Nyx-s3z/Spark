@@ -108,7 +108,16 @@
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
   }
-  function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();}
+  function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();} 
+  function openFileModal(){$("fileModal").hidden=false;document.body.classList.add("export-open");$("closeFileModal").focus();}
+  function closeFileModal(){$("fileModal").hidden=true;document.body.classList.remove("export-open");}
+  $("openNew").onclick=openFileModal;$("closeFileModal").onclick=closeFileModal;
+  $("fileModal").addEventListener("click",event=>{if(event.target===$("fileModal"))closeFileModal();});
+  $("newSpkChoice").onclick=()=>{closeFileModal();newFile();};
+  $("newSpcChoice").onclick=()=>{closeFileModal();newSpcFile();};
+  $("openFolderChoice").onclick=()=>{closeFileModal();if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
+  $("openFileChoice").onclick=()=>{closeFileModal();openFile();};
+
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
   function projectPath(file){return file.sparkPath||(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);}
   function renderProjectFiles(){
@@ -146,7 +155,7 @@
   $("importProjectFiles").onclick=()=>{$("addProjectMenu").classList.add("hidden");$("addFilesInput").click();};
   $("addFilesInput").addEventListener("change",event=>{importProjectFiles(Array.from(event.target.files||[]));event.target.value="";});
   document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
-  $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
+  
   $("openFolderInput").addEventListener("change",async event=>{
     projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";
     for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
@@ -292,7 +301,7 @@
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
     else terminalCommand(value);
   });
-  $("export").onclick=openExportModal;$("closeExport").onclick=closeExportModal;$("exportModal").addEventListener("click",event=>{if(event.target===$("exportModal"))closeExportModal();});document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("exportModal").hidden)closeExportModal();});$("exportHtml").onclick=()=>{closeExportModal();exportChoice("html");};$("exportCss").onclick=()=>{closeExportModal();exportChoice("css");};$("exportZip").onclick=()=>{closeExportModal();exportChoice("zip");};$("exportFolder").onclick=()=>{closeExportModal();exportChoice("folder");};$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
+  $("export").onclick=openExportModal;$("closeExport").onclick=closeExportModal;$("exportModal").addEventListener("click",event=>{if(event.target===$("exportModal"))closeExportModal();});document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("exportModal").hidden)closeExportModal();if(event.key==="Escape"&&!$("fileModal").hidden)closeFileModal();});$("exportHtml").onclick=()=>{closeExportModal();exportChoice("html");};$("exportCss").onclick=()=>{closeExportModal();exportChoice("css");};$("exportZip").onclick=()=>{closeExportModal();exportChoice("zip");};$("exportFolder").onclick=()=>{closeExportModal();exportChoice("folder");};$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
   
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
