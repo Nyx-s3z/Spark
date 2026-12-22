@@ -81,7 +81,6 @@
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
   function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
-    if(!currentSupported){log("[Unsupported file type. Open a .spk or .spc file.]");return;}if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(frame.contentDocument,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
     try{
       const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
@@ -90,7 +89,7 @@
     }catch(error){if(thisRun!==runVersion)return;log("Error: "+error.message);if(error.at!==undefined)log("Line "+(readSource().slice(0,error.at).split("\n").length));}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
-  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\n";}
+  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
@@ -99,29 +98,110 @@
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
     currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
-    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.parse(SparkSPC.lex(content));if(frame.contentDocument?.body)SparkSPC.apply(frame.contentDocument,content);log("[SPC customization parsed and applied to the current preview.]");}catch(error){log("SPC error: "+error.message);}}}
+    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.apply(frame.contentDocument,content);}catch(error){log("SPC error: "+error.message);}}}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
   }
   function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();}
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
   function renderProjectFiles(){
     const host=$("projectFiles");host.replaceChildren();
-    projectFiles.forEach(file=>{
-      const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";
-      const ext=file.name.split(".").pop().toLowerCase();item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":"📄 ")+(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);
-      item.onclick=()=>loadProjectFile(file);host.append(item);
-    });
+    projectFiles.forEach(file=>{const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";const ext=file.name.split(".").pop().toLowerCase();item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":"📄 ")+(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);item.onclick=()=>loadProjectFile(file);host.append(item);});
   }
   $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFolderInput").addEventListener("change",async event=>{
     projectFiles=Array.from(event.target.files||[]);projectContents.clear();spcSource="";
     for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
-    if(projectFiles.length){
-      hist.textContent="[Opened project folder with "+projectFiles.length+" files]\n";
-      const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];
-      const companion=projectFiles.find(file=>file.name.replace(/\.[^.]+$/,"").toLowerCase()===main.name.replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));
-      if(companion)spcSource=projectContents.get(companion)||"";
-      await loadProjectFile(main);
-    }else log("[The selected folder is empty.]");
+    if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>file.name.replace(/\.[^.]+$/,"").toLowerCase()===main.name.replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
+    else log("[The selected folder is empty.]");
   });
+
+  async function terminalCommand(value){
+    const command=value.trim();
+    if(!command)return;
+    const [first,second="",...rest]=command.toLowerCase().split(/\s+/),spk=first==="spk";
+    if(/^\/?(help|clear|cls|run|stop)$/.test(first)||spk){
+      const action=spk?second:first.replace("/","");
+      if(action==="clear"||action==="cls"){hist.textContent="";return;}
+      log("> "+command);
+      if(action==="help")log("Spark Terminal commands:\n  spk start [file.spk]  Run your program\n  spk finish            Stop the running program\n  spk stop              Same as spk finish\n  clear                 Clear the terminal");
+      else if(action==="start"||action==="run"){
+        const name=rest.join(" ");
+        if(name&&name!==currentName.toLowerCase())log("Could not find "+name+". Use Open to load it first.");
+        else await run(true);
+      }else if(action==="stop"||action==="finish"){stop();log("[Spark program stopped]");}
+      else log("Usage: spk start [file.spk]  |  spk finish  |  spk stop");
+      return;
+    }
+    log("> "+command);
+    try{
+      const result=await SparkCore.execute(command,{print:log,ask,draw,ai:requestAI,shouldStop:()=>false},terminalSession);
+      terminalEngine=result;
+    }catch(error){log("Error: "+error.message);}
+  }
+  terminal.addEventListener("keydown",event=>{
+    if(event.ctrlKey&&event.key.toLowerCase()==="c"&&terminal.selectionStart===terminal.selectionEnd){event.preventDefault();stop();terminal.value="";log("^C");return;}
+    if(event.key!=="Enter")return;event.preventDefault();const value=terminal.value;terminal.value="";
+    if(waitingForInput&&/^spk\s+(stop|finish)\s*$/i.test(value.trim())){stop();log("[Spark program stopped]");}
+    else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
+    else terminalCommand(value);
+  });
+  $("export").onclick=exportWebsite;$("new").onclick=newFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
+  
+  const docs = [
+    ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
+    ['ask', 'Asks a question and waits for an answer. Store the answer in a variable.', 'var name = ask "your name?"\nprint name'],
+    ['ai', 'Sends a prompt to Spark AI and returns its response. Requires AI settings on the Spark server.', 'let answer = ai("Explain gravity simply")\\nprint answer'],
+    ['AI provider setup', 'Configure the Spark server with Groq or Gemini. In Render, open your Spark server service, choose Environment, and add the variables below. Save changes and wait for the service to redeploy. Never put API keys in Spark code, browser code, exported HTML, or GitHub.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['Find an AI model', 'For Groq, open Groq Console and go to Models or the model list. Choose a model that supports text generation or chat completions, then copy its exact model ID into AI_MODEL. Do not choose text-to-speech, transcription, or audio-only models for ai(). Example text model ID: openai/gpt-oss-120b. Model availability can change.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b'],
+    ['Groq setup', 'Create a Groq API key in Groq Console. In the Spark server environment, set AI_PROVIDER to groq, AI_MODEL to a text-generation model ID, and GROQ_API_KEY to your private key. Keep the key secret. Example model ID shown below; check Groq Console to confirm it is currently available to your account.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['Gemini setup', 'Create a Gemini API key in Google AI Studio. In the Spark server environment, set AI_PROVIDER to gemini, AI_MODEL to a Gemini model ID available to your account, and GEMINI_API_KEY to your private key. Do not set the Groq provider at the same time.', 'AI_PROVIDER=gemini\nAI_MODEL=your-gemini-model-id\nGEMINI_API_KEY=your-private-key'],
+    ['Where AI settings go', 'AI provider settings are server environment variables, not Spark language commands. In Render, open the Spark server service, go to Environment, add or update the variables, and save. The server restarts or redeploys to apply them. A developer running their own Spark server can set the same variables in their local server environment.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['AI key safety', 'Never share an API key, paste it into Spark code, commit it to GitHub, or include it in an exported website. Keep it in the server environment. The hosted Spark server uses the key configured by its operator; this setup does not give every Studio user a separate personal key.', 'GROQ_API_KEY=keep-this-private'],
+    ['let / var', 'Creates a variable to save information. You can update it later.', 'let score = 0\nscore = score + 1\nprint score'],
+    ['if / else', 'Runs different code depending on whether a condition is true.', 'if score is 1 {\n  print "one"\n} else if score is 2 {\n  print "two"\n} else {\n  print "other"\n}'],
+    ['is / !is', 'Compares values. Spark also supports ==, !=, <, >, <=, and >=.', 'if name !is "sam" {\n  print "hi stranger"\n}'],
+    ['and / or / not', 'Combines or reverses conditions. ! also means not.', 'if score > 1 and not (score > 5) {\n  print "ok"\n}'],
+    ['repeat', 'Repeats a block a set number of times.', 'repeat 3 {\n  print "again"\n}'],
+    ['while', 'Repeats a block while its condition stays true.', 'var n = 3\nwhile n > 0 {\n  print n\n  n = n - 1\n}'],
+    ['func / return', 'Creates your own reusable command (function). return sends a value back.', 'func double(x) {\n  return x * 2\n}\nprint double(4)'],
+    ['math', 'Use +, -, *, /, and % for addition, subtraction, multiplication, division, and remainder.', 'print (2 + 3) * 4 / 2 % 3'],
+    ['# comment', 'A note for humans. Spark ignores comment lines.', '# this is my game'],
+    ['window', 'Sets the title of the app-style preview window.', 'window "My App"'],
+    ['page', 'Starts a webpage in the live preview. Put page content commands after it.', 'page "My Website";\ntitle "Welcome!";\nheading "Hello world!";\ntext "My first Spark webpage.";'],
+    ['title', 'Sets the webpage or preview title.', 'title "My Website"'],
+    ['image', 'Displays an image using its URL.', 'image "https://example.com/photo.png"'],
+    ['link', 'Creates a clickable link.', 'link "Visit Google" "https://google.com"'],
+    ['input', 'Adds a text input field to the webpage.', 'input "Enter your name"'],
+    ['container', 'Groups webpage elements inside a bordered box.', 'container {\n  heading "Inside a box"\n  text "Grouped content"\n}'],
+    ['style', 'Changes the last created element using a CSS property and value.', 'button "Blue button"\nstyle "background" "blue"'],
+    ['on click', 'Runs Spark code when the last created element is clicked.', 'button "Click me"\non click {\n  print "You clicked it!"\n}'],
+    ['background', 'Changes the preview or webpage background color.', 'background "black"'],
+    ['color', 'Changes the text color of the last element.', 'heading "Hi"\ncolor "purple"'],
+    ['size', 'Sets the text size of the last element.', 'text "Big"\nsize 30'],
+    ['font', 'Changes the font of the last element.', 'text "Fancy"\nfont "Georgia"'],
+    ['align', 'Moves the last element: left, center or right.', 'button "Go" { print "go" }\nalign "center"'],
+    ['round', 'Rounds the corners of the last element.', 'button "Soft" { print "hi" }\nround 20'],
+    ['heading', 'Adds a large heading to the webpage.', 'heading "Welcome"'],
+    ['text', 'Adds a normal paragraph of text.', 'text "press the button"'],
+    ['button', 'Creates a button that runs its block when clicked.', 'button "click me" {\n  print "clicked"\n}']
+  ];
+  const docKinds = {'print':'output','ask':'output','let / var':'vars','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','func / return':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','on click':'behavior','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
+  function showDocs(){
+    const wanted=$("search").value.trim().toLowerCase();
+    const found=docs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(docKinds[name]||"")+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches. Try a command name like <b>print</b>, <b>repeat</b>, or <b>button</b>.</p>';
+  }
+  function openHelp(){ $("help").hidden=false;$("search").value="";showDocs();$("search").focus(); }
+
+  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
+  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;updateName();paint();});
+  code.addEventListener("keydown",event=>{
+    if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
+  });
+  code.addEventListener("paste",event=>{
+    event.preventDefault();insertTextAtCaret(event.clipboardData.getData("text/plain"));
+  });
+  document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="s"){event.preventDefault();saveFile();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="o"){event.preventDefault();openFile();}if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="f"){event.preventDefault();openHelp();}if(event.key==="F5"){event.preventDefault();run();}if(event.key==="Escape")$("help").hidden=true;});
+  paint();updateName();ps.textContent=">";clearPreview();
+})();
