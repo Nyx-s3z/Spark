@@ -89,7 +89,7 @@
     let css="";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
     Object.entries(compiled.vars).forEach(([k,v])=>css+=":root{--"+k+":"+v+";}");
     compiled.rules.filter(r=>doc===global.document?r.studioOnly:!r.studioOnly).forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
-    const body=decl(compiled.body);if(body)css+="body{"+body+"}";
+    const body=decl(compiled.body);if(body&&doc!==global.document)css+="body{"+body+"}";
     style.textContent=css;if(!style.isConnected)doc.head.append(style);return{ast,css};
   }
   function declarationsForGlobal(nodes){const ast=compile(nodes);const d={};for(const r of ast.rules)Object.assign(d,r.declarations);return d;}
