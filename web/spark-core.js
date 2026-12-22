@@ -172,7 +172,12 @@
         if (is(".")) { next(); value = { type: "member", object: value, key: { type: "value", value: ident() } }; }
         else { next(); const index = expr(); eat("]"); value = { type: "index", object: value, key: index }; }
       }
-      if (is("(")) value = { type: "call", callee: value, args: list(expr) };
+      if (is("(")) {
+        const args = list(expr);
+        const isRandom = value.type === "member" && value.object.type === "var" && value.object.name === "math" && value.key.value === "random";
+        if (isRandom && args.length === 1 && args[0].type === "op" && args[0].op === "-") args[0] = { type: "range", min: args[0].left, max: args[0].right };
+        value = { type: "call", callee: value, args };
+      }
       return value;
     }
     function primary() {
@@ -235,6 +240,42 @@
       for (const arg of args) values.push(await run(arg, scope));
       switch (name) {
         case "ai": if (values.length !== 1) throw new Error("ai() expects exactly one prompt."); if (typeof host.ai !== "function") throw new Error("AI is unavailable in this Spark environment."); return await host.ai(String(values[0]));
+        case "alert": if (values.length !== 1) throw new Error("alert() expects exactly one message."); if (typeof host.alert !== "function") throw new Error("Alerts are unavailable in this Spark environment."); return await host.alert(String(values[0] ?? ""));
+        case "confirm": if (values.length !== 1) throw new Error("confirm() expects exactly one message."); if (typeof host.confirm !== "function") throw new Error("Confirm dialogs are unavailable in this Spark environment."); return Boolean(await host.confirm(String(values[0] ?? "")));
+        case "focus": case "enable": case "disable":
+          if (values.length !== 1) throw new Error(name + "() expects exactly one element ID or selector.");
+          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Spark environment.");
+          return await host[name](String(values[0]));
+        case "navigate":
+          if (values.length !== 1) throw new Error("navigate() expects exactly one URL or path.");
+          if (typeof host.navigate !== "function") throw new Error("navigate() is unavailable in this Spark environment.");
+          return await host.navigate(String(values[0]));
+        case "reload": case "back": case "forward":
+          if (values.length !== 0) throw new Error(name + "() does not take arguments.");
+          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Spark environment.");
+          return await host[name]();
+        case "length": {
+          if (values.length !== 1) throw new Error("length() expects exactly one string or array.");
+          if (typeof values[0] !== "string" && !Array.isArray(values[0])) throw new Error("length() needs a string or array.");
+          return values[0].length;
+        }
+        case "split": {
+          if (values.length !== 2) throw new Error('split() expects text and a separator.');
+          return String(values[0] ?? "").split(String(values[1] ?? ""));
+        }
+        case "math.round": case "math.floor": {
+          if (values.length !== 1) throw new Error(name + "() expects exactly one number.");
+          const number = Number(values[0]);
+          if (!Number.isFinite(number)) throw new Error(name + "() needs a finite number.");
+          return name === "math.round" ? Math.round(number) : Math.floor(number);
+        }
+        case "math.random": {
+          if (values.length !== 1 || !Array.isArray(values[0]) || values[0].length !== 2) throw new Error("Use math.random(min-max), for example math.random(1-10).");
+          const first = Number(values[0][0]), second = Number(values[0][1]);
+          if (!Number.isSafeInteger(first) || !Number.isSafeInteger(second)) throw new Error("math.random() needs whole-number range limits.");
+          const min = Math.min(first, second), max = Math.max(first, second);
+          return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
         case "json.parse": return JSON.parse(String(values[0] ?? ""));
         case "json.stringify": return JSON.stringify(values[0], null, values[1] ?? 0);
         case "storage.set": if (host.storage) return await host.storage("set", "local", String(values[0]), values[1]); global.localStorage.setItem(String(values[0]), JSON.stringify(values[1])); return values[1];
@@ -276,6 +317,7 @@
       if (Array.isArray(node)) { for (const item of node) await run(item, scope); return; }
       switch (node.type) {
         case "value": return node.value;
+        case "range": return [await run(node.min, scope), await run(node.max, scope)];
         case "array": { const values = []; for (const item of node.items) values.push(await run(item, scope)); return values; }
         case "object": { const value = {}; for (const key of Object.keys(node.entries)) value[key] = await run(node.entries[key], scope); return value; }
         case "var": return find(scope, node.name)[node.name];
@@ -339,7 +381,7 @@
           const args = node.args;
           if (node.callee.type === "var") {
             const name = node.callee.name;
-            if (["ai", "json.parse", "json.stringify", "storage.set", "storage.get", "storage.remove", "session.set", "session.get", "session.remove", "clipboard.copy", "url.get", "file.read", "file.write", "header", "fetch", "get", "post", "auth.login", "auth.signup", "auth.logout", "auth.me", "websocket.connect"].includes(name)) return await builtin(name, args, scope);
+            if (["ai", "alert", "confirm", "focus", "enable", "disable", "navigate", "reload", "back", "forward", "length", "split", "math.round", "math.floor", "math.random", "json.parse", "json.stringify", "storage.set", "storage.get", "storage.remove", "session.set", "session.get", "session.remove", "clipboard.copy", "url.get", "file.read", "file.write", "header", "fetch", "get", "post", "auth.login", "auth.signup", "auth.logout", "auth.me", "websocket.connect"].includes(name)) return await builtin(name, args, scope);
             const fn = find(scope, name)[name]; if (fn?.type !== "func") throw new Error('"' + name + '" is not a function');
             const local = Object.create(fn.scope); for (let i = 0; i < fn.params.length; i++) local[fn.params[i]] = await run(args[i] ?? { type: "value", value: 0 }, scope);
             try { await run(fn.body, local); } catch (error) { if (error instanceof Return) return error.value; throw error; } return 0;
@@ -349,7 +391,7 @@
             while (current.type === "member") { path.unshift(await run(current.key, scope)); current = current.object; }
             if (current.type === "var") {
               const name = current.name + "." + path.join(".");
-              if (["json.parse", "json.stringify", "storage.set", "storage.get", "storage.remove", "session.set", "session.get", "session.remove", "clipboard.copy", "url.get", "file.read", "file.write", "header", "auth.login", "auth.signup", "auth.logout", "auth.me", "websocket.connect"].includes(name)) return await builtin(name, args, scope);
+              if (["math.round", "math.floor", "math.random", "json.parse", "json.stringify", "storage.set", "storage.get", "storage.remove", "session.set", "session.get", "session.remove", "clipboard.copy", "url.get", "file.read", "file.write", "header", "auth.login", "auth.signup", "auth.logout", "auth.me", "websocket.connect"].includes(name)) return await builtin(name, args, scope);
             }
             const receiver = await run(node.callee.object, scope), method = await run(node.callee.key, scope);
             if (receiver == null || typeof receiver[method] !== "function") throw new Error("That value does not have a callable method.");
