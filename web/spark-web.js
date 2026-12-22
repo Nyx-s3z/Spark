@@ -4,7 +4,7 @@
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
   let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk",projectDirectoryHandle=null,saveInProgress=false,saveChordTimer=null,saveChordPending=false;
   const terminalSession=SparkCore.createSession();
-  const keywords={let:"vars",var:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",on:"behavior",click:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
+  const keywords={let:"vars",var:"vars",state:"vars",set:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",for:"flow",in:"flow",as:"interaction",option:"ui",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",function:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",icon:"ui",modal:"ui",tabs:"ui",tab:"ui",dropdown:"ui",checkbox:"ui",radio:"ui",component:"ui",on:"behavior",click:"behavior",delay:"behavior",show:"behavior",hide:"behavior",toggle:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling",array:"data",object:"data",push:"data",remove:"data",json:"data",storage:"data",session:"data",file:"data",clipboard:"data",fetch:"network",get:"network",post:"network",header:"network",await:"network",websocket:"network",url:"network",auth:"network",try:"flow",catch:"flow",import:"developer"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   function readSource(){return code.textContent.replace(/\u00a0/g," ");}
   function caretOffset(){
@@ -34,9 +34,9 @@
       restoreCaret(offset);return;
     }
     if(currentKind!=="spk"){code.textContent=source;restoreCaret(offset);return;}
-    const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|[{}()[\],;=+*/%<>!-])/g);
+    const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|\.|:|\[|\]|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{
-      const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\d+(?:\.\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\],;=+*/%<>!-])$/.test(part)?"op":"");
+      const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\d+(?:\.\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\],;=+*/%<>!-])$/.test(part)||[".",":","[","]"].includes(part)?"op":"");
       return kind?'<span class="'+kind+'">'+escapeHTML(part)+'</span>':escapeHTML(part);
     }).join("");
     restoreCaret(offset);
@@ -66,22 +66,66 @@
   }
   function log(message){hist.textContent+=String(message)+"\n";output.scrollTop=output.scrollHeight;}
   function clearPreview(){stack=[];lastElement=null;frame.srcdoc="<!doctype html><html><head><meta charset=utf-8></head><body></body></html>";}
-  function draw({what,value,id,url,action,property}){
+  let terminalTabContexts=[];
+  function draw({what,value,id,url,action,property,name,bind,options=[]}){
     const doc=frame.contentDocument;if(!doc)return;
-    if(what==="page"){doc.title=value;clearPreview();return;}
+    if(!stack.length)stack=[doc.body];
+    const parent=stack[stack.length-1]||doc.body;
+    if(what==="page"){doc.title=value;doc.body.replaceChildren();stack=[doc.body];lastElement=null;terminalTabContexts=[];return;}
     if(what==="window"||what==="title"){doc.title=value;return;}
-    if(what==="container"){if(action==="start"){const box=doc.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);lastElement=box;}else if(stack.length>1)stack.pop();return;}
-    if(what==="style"){if(lastElement){lastElement.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(lastElement.tagName)){lastElement.style.display="block";lastElement.style.marginLeft=value==="left"?"0":"auto";lastElement.style.marginRight=value==="right"?"0":"auto";}}return;}
     if(what==="background"){doc.body.style.background=value;return;}
+    if(what==="container"||what==="component"){
+      if(action==="start"){const box=doc.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.sparkComponent=value;parent.append(box);stack.push(box);lastElement=box;}
+      else if(stack.length>1)stack.pop();return;
+    }
+    if(what==="modal"){
+      if(action==="start"){const overlay=doc.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:9999;background:#1119;display:grid;place-items:center;padding:20px";const box=doc.createElement("section");box.style.cssText="width:min(560px,100%);max-height:85vh;overflow:auto;background:white;color:#171717;border-radius:16px;padding:20px;box-shadow:0 20px 70px #0005";const head=doc.createElement("header");head.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px";const title=doc.createElement("strong");title.textContent=value;const close=doc.createElement("button");close.type="button";close.textContent="×";close.onclick=()=>overlay.remove();head.append(title,close);const body=doc.createElement("div");box.append(head,body);overlay.append(box);parent.append(overlay);stack.push(body);lastElement=body;}
+      else if(stack.length>1)stack.pop();return;
+    }
+    if(what==="tabs"){
+      if(action==="start"){const box=doc.createElement("div"),nav=doc.createElement("div"),panels=doc.createElement("div");box.style.cssText="margin:12px 0";nav.style.cssText="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #ddd;padding-bottom:8px";box.append(nav,panels);parent.append(box);terminalTabContexts.push({nav,panels,index:0});stack.push(panels);}
+      else{if(stack.length>1)stack.pop();terminalTabContexts.pop();}return;
+    }
+    if(what==="tab"){
+      const context=terminalTabContexts[terminalTabContexts.length-1];if(!context)return;
+      if(action==="start"){const index=context.index++,button=doc.createElement("button"),panel=doc.createElement("section");button.type="button";button.textContent=value;button.style.cssText="padding:8px 14px;border:1px solid #ddd;border-radius:8px;background:#f4f4f5;cursor:pointer";panel.style.display=index===0?"block":"none";panel.style.padding="12px 0";button.onclick=()=>{Array.from(context.panels.children).forEach((child,i)=>child.style.display=i===index?"block":"none");};context.nav.append(button);context.panels.append(panel);stack.push(panel);lastElement=panel;}
+      else if(stack.length>1)stack.pop();return;
+    }
+    if(what==="visibility"){let target=null;try{target=doc.getElementById(String(value).replace(/^#/,""))||doc.querySelector(String(value));}catch{}if(target)target.style.display=action==="show"?"":action==="hide"?"none":target.style.display==="none"?"":"none";return;}
+    if(what==="style"){if(lastElement){lastElement.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(lastElement.tagName)){lastElement.style.display="block";lastElement.style.marginLeft=value==="left"?"0":"auto";lastElement.style.marginRight=value==="right"?"0":"auto";}}return;}
     let item;
-    if(what==="heading")item=doc.createElement("h1");else if(what==="text")item=doc.createElement("p");else if(what==="button")item=doc.createElement("button");else if(what==="image"){item=doc.createElement("img");item.src=value;item.alt="Spark image";item.style.maxWidth="100%";}else if(what==="link"){item=doc.createElement("a");item.href=url;item.target="_blank";item.rel="noopener noreferrer";item.textContent=value;}else if(what==="input"){item=doc.createElement("input");item.placeholder=value;item.type="text";item.style.cssText="padding:10px;border:1px solid #aaa;border-radius:6px";}else return;
-    if(!["image","link","input"].includes(what))item.textContent=value;
-    if(what==="button")item.style.cssText="font-size:15px;padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";
+    if(what==="heading")item=doc.createElement("h1");
+    else if(what==="text")item=doc.createElement("p");
+    else if(what==="button")item=doc.createElement("button");
+    else if(what==="image"){item=doc.createElement("img");item.src=value;item.alt="Spark image";item.style.maxWidth="100%";}
+    else if(what==="link"){item=doc.createElement("a");item.href=url;item.target="_blank";item.rel="noopener noreferrer";item.textContent=value;}
+    else if(what==="input"){item=doc.createElement("input");item.placeholder=value;item.type="text";item.style.cssText="padding:10px;border:1px solid #aaa;border-radius:7px";}
+    else if(what==="icon"){item=doc.createElement("span");const icons={send:"➤",search:"⌕",home:"⌂",heart:"♥",star:"★",check:"✓",plus:"+",close:"×",settings:"⚙",user:"●",menu:"☰",arrow:"→"};item.textContent=icons[String(value).toLowerCase()]||String(value);item.setAttribute("aria-label",String(value));}
+    else if(what==="checkbox"||what==="radio"){item=doc.createElement("label");item.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=doc.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.sparkInput=name;item.append(control,doc.createTextNode(value));}
+    else if(what==="dropdown"){item=doc.createElement("label");item.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=doc.createElement("span");caption.textContent=value;const select=doc.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=doc.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.sparkInput=name;item.append(caption,select);}
+    else return;
+    if(!["image","link","input","icon","checkbox","radio","dropdown"].includes(what))item.textContent=value;
+    if(what==="button"){item.type="button";item.style.cssText="font-size:15px;padding:10px 18px;margin:6px 0;border:0;border-radius:8px;background:#7c3aed;color:white;cursor:pointer";}
     if(id!==undefined)item.dataset.sparkId=String(id);
-    stack[stack.length-1].append(item);lastElement=item;
+    if(name){item.id=name;item.dataset.sparkName=name;}
+    if(bind)item.dataset.sparkBind=bind;
+    if(what==="input"&&name)item.dataset.sparkInput=name;
+    parent.append(item);lastElement=item;
+    if(item.dataset.sparkId!==undefined)item.addEventListener("click",()=>terminalEngine?.runClick(Number(item.dataset.sparkId)));
+    const control=item.matches("input,select")?item:item.querySelector?.("[data-spark-input]");
+    if(control?.dataset.sparkInput)control.addEventListener("input",()=>terminalEngine?.runInput(control.dataset.sparkInput,control.type==="checkbox"||control.type==="radio"?control.checked:control.value));
   }
-  frame.setAttribute("sandbox","allow-scripts");
-  window.addEventListener("message",async event=>{if(event.source!==frame.contentWindow||!event.data||typeof event.data!=="object")return;const data=event.data;if(data.type==="spark:print")log(data.value);else if(data.type==="spark:error")log("Preview error: "+data.message);else if(data.type==="spark:ai"){try{const answer=await requestAI(data.prompt);frame.contentWindow.postMessage({type:"spark:ai-result",id:data.id,answer},"*");}catch(error){frame.contentWindow.postMessage({type:"spark:ai-result",id:data.id,error:error.message},"*");}}});
+  frame.setAttribute("sandbox","allow-scripts allow-downloads");
+  window.addEventListener("message",async event=>{
+    if(event.source!==frame.contentWindow||!event.data||typeof event.data!=="object")return;
+    const data=event.data,reply=payload=>frame.contentWindow?.postMessage(payload,"*");
+    if(data.type==="spark:print")log(data.value);
+    else if(data.type==="spark:error")log("Preview error: "+data.message);
+    else if(data.type==="spark:ai"){try{const answer=await requestAI(data.prompt);reply({type:"spark:ai-result",id:data.id,answer});}catch(error){reply({type:"spark:ai-result",id:data.id,error:error.message});}}
+    else if(data.type==="spark:request"){try{const response=await fetch(data.url,{...data.options,credentials:"same-origin"});const body=await response.text();reply({type:"spark:request-result",id:data.id,response:{ok:response.ok,status:response.status,body}});}catch(error){reply({type:"spark:request-result",id:data.id,error:error.message});}}
+    else if(data.type==="spark:storage"){try{const store=data.kind==="session"?sessionStorage:localStorage;let value=null;if(data.action==="set"){store.setItem(data.key,JSON.stringify(data.value));value=data.value;}else if(data.action==="get"){const raw=store.getItem(data.key);value=raw===null?null:JSON.parse(raw);}else if(data.action==="remove")store.removeItem(data.key);reply({type:"spark:storage-result",id:data.id,value});}catch(error){reply({type:"spark:storage-result",id:data.id,error:error.message});}}
+    else if(data.type==="spark:clipboard"){try{await navigator.clipboard.writeText(String(data.value??""));reply({type:"spark:clipboard-result",id:data.id,ok:true});}catch(error){reply({type:"spark:clipboard-result",id:data.id,error:error.message});}}
+  });
   frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>Spark Preview</title></head><body></body></html>';
   function ask(question){log(question);ps.textContent="";terminal.focus();return new Promise(resolve=>{waitingForInput=answer=>{waitingForInput=null;ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};});}
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
@@ -91,7 +135,7 @@
     if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     if(!["spk","js","mjs"].includes(currentKind)){log("[Open a .spk, .js, or .mjs project file to run it.]");return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";
-    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=await buildWebsiteHTML(spk,css,scripts);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
+    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts(),modules=await getProjectModules();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=await buildWebsiteHTML(spk,css,scripts,modules);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
     catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");const state=$("saveState");if(state)state.textContent=dirty?"Unsaved changes":projectDirectoryHandle?("Saved to "+projectDirectoryHandle.name):"Not saved";}
@@ -172,24 +216,125 @@
     return {spk,spc};
   }
   async function getProjectScripts(){const scripts=[];for(const file of projectFiles){const ext=file.name.split(".").pop().toLowerCase();if(ext!=="js"&&ext!=="mjs")continue;const codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);scripts.push({path:projectPath(file),type:ext==="mjs"?"module":"classic",code:codeText});}scripts.sort((a,b)=>a.path.localeCompare(b.path));return scripts;}
+  async function getProjectModules(){const modules={};for(const file of projectFiles){if(file.name.split(".").pop().toLowerCase()!=="spk")continue;const path=projectPath(file),codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);modules[path]=codeText;}return modules;}
   function compileSPCCSS(source){
     if(!source)return "";
     const doc=document.implementation.createHTMLDocument("SPC export");
     const result=SparkSPC.apply(doc,source);
     return result.css||"";
   }
-  async function buildWebsiteHTML(source,spcCss,scripts=[]){
-    // Load the same interpreter file used by Studio instead of relying on a
-    // server-injected EMBEDDED_SPARK_CORE global (which may not be defined).
+  async function buildWebsiteHTML(source,spcCss,scripts=[],modules={}){
     const coreResponse=await fetch(new URL("spark-core.js",document.baseURI));
     if(!coreResponse.ok)throw new Error("Could not load Spark runtime ("+coreResponse.status+").");
     const coreCode=await coreResponse.text();
-    const runtime='(function(){const source=__SPARK_SOURCE__;let stopped=false;window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="spark:stop")stopped=true;});window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:event.message},"*");});const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="spark:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"spark:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>stopped};SparkCore.execute(source,host).then(async result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});window.Spark={version:"1.0",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};window.dispatchEvent(new CustomEvent("spark:ready",{detail:{version:"1.0"}}));for(const item of __SPARK_SCRIPTS__){await new Promise(resolve=>{const script=document.createElement("script");if(item.type==="module")script.type="module";if(item.src){script.src=item.src;script.async=false;}else script.textContent=item.code;script.onload=resolve;script.onerror=()=>{console.error("JavaScript file failed: "+item.path);resolve();};document.body.append(script);if(!item.src&&item.type!=="module")resolve();});}}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:error.message},"*");console.error(error);});})();';
+    const runtime=String.raw`(function(){
+      const source=__SPARK_SOURCE__,moduleSources=__SPARK_MODULES__;
+      let stopped=false,engine=null;
+      window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="spark:stop")stopped=true;});
+      window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:event.message},"*");});
+      const root=document.body;let stack=[root],last=null,tabContexts=[];
+      document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";
+      function draw({what,value,id,url,action,property,name,bind,options=[]}){
+        const parent=stack[stack.length-1]||root;
+        if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;tabContexts=[];return;}
+        if(what==="title"||what==="window"){document.title=value;return;}
+        if(what==="background"){root.style.background=value;return;}
+        if(what==="container"||what==="component"){
+          if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.sparkComponent=value;parent.append(box);stack.push(box);last=box;}
+          else if(stack.length>1)stack.pop();return;
+        }
+        if(what==="modal"){
+          if(action==="start"){const overlay=document.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:9999;background:#1119;display:grid;place-items:center;padding:20px";const box=document.createElement("section");box.style.cssText="width:min(560px,100%);max-height:85vh;overflow:auto;background:white;color:#171717;border-radius:16px;padding:20px;box-shadow:0 20px 70px #0005";const head=document.createElement("header");head.style.cssText="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px";const title=document.createElement("strong");title.textContent=value;const close=document.createElement("button");close.type="button";close.textContent="×";close.onclick=()=>overlay.remove();head.append(title,close);const body=document.createElement("div");box.append(head,body);overlay.append(box);parent.append(overlay);stack.push(body);last=body;}
+          else if(stack.length>1)stack.pop();return;
+        }
+        if(what==="tabs"){
+          if(action==="start"){const box=document.createElement("div"),nav=document.createElement("div"),panels=document.createElement("div");box.style.cssText="margin:12px 0";nav.style.cssText="display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #ddd;padding-bottom:8px";box.append(nav,panels);parent.append(box);tabContexts.push({nav,panels,index:0});stack.push(panels);}
+          else{if(stack.length>1)stack.pop();tabContexts.pop();}return;
+        }
+        if(what==="tab"){
+          const context=tabContexts[tabContexts.length-1];if(!context)return;
+          if(action==="start"){const index=context.index++,button=document.createElement("button"),panel=document.createElement("section");button.type="button";button.textContent=value;button.style.cssText="padding:8px 14px;border:1px solid #ddd;border-radius:8px;background:#f4f4f5;cursor:pointer";panel.style.display=index===0?"block":"none";panel.style.padding="12px 0";button.onclick=()=>{Array.from(context.panels.children).forEach((child,i)=>child.style.display=i===index?"block":"none");};context.nav.append(button);context.panels.append(panel);stack.push(panel);last=panel;}
+          else if(stack.length>1)stack.pop();return;
+        }
+        if(what==="visibility"){let target=null;try{target=document.getElementById(String(value).replace(/^#/,""))||document.querySelector(String(value));}catch{}if(target)target.style.display=action==="show"?"":action==="hide"?"none":target.style.display==="none"?"":"none";return;}
+        if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}
+        let el;
+        if(what==="heading")el=document.createElement("h1");
+        else if(what==="text")el=document.createElement("p");
+        else if(what==="button")el=document.createElement("button");
+        else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}
+        else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;el.target="_blank";el.rel="noopener noreferrer";}
+        else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}
+        else if(what==="icon"){el=document.createElement("span");const icons={send:"➤",search:"⌕",home:"⌂",heart:"♥",star:"★",check:"✓",plus:"+",close:"×",settings:"⚙",user:"●",menu:"☰",arrow:"→"};el.textContent=icons[String(value).toLowerCase()]||String(value);el.setAttribute("aria-label",String(value));}
+        else if(what==="checkbox"||what==="radio"){el=document.createElement("label");el.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=document.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.sparkInput=name;el.append(control,document.createTextNode(value));}
+        else if(what==="dropdown"){el=document.createElement("label");el.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=document.createElement("span");caption.textContent=value;const select=document.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=document.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.sparkInput=name;el.append(caption,select);}
+        else return;
+        if(!["image","link","input","icon","checkbox","radio","dropdown"].includes(what))el.textContent=value;
+        if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#7c3aed;color:white;cursor:pointer";}
+        if(id!==undefined)el.dataset.sparkId=String(id);
+        if(name){el.id=name;el.dataset.sparkName=name;}
+        if(bind)el.dataset.sparkBind=bind;
+        if(what==="input"&&name)el.dataset.sparkInput=name;
+        parent.append(el);last=el;
+      }
+      function parentCall(type,payload){
+        if(window.parent===window)return Promise.reject(new Error("No parent window is available."));
+        const id=Math.random().toString(36).slice(2);
+        return new Promise((resolve,reject)=>{
+          const expected=type+"-result";
+          const receive=event=>{if(event.source!==window.parent||event.data?.type!==expected||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data);};
+          window.addEventListener("message",receive);window.parent.postMessage({type,id,...payload},"*");
+        });
+      }
+      async function proxiedRequest(url,options={}){
+        if(window.parent===window)return fetch(url,{...options,credentials:options.credentials||"same-origin"});
+        const result=await parentCall("spark:request",{url:String(url),options});
+        const data=result.response||{};
+        return {ok:data.ok,status:data.status,text:async()=>data.body||"",json:async()=>JSON.parse(data.body||"null")};
+      }
+      async function storage(action,kind,key,value){
+        if(window.parent!==window){const result=await parentCall("spark:storage",{action,kind,key,value});return result.value;}
+        const store=kind==="session"?sessionStorage:localStorage;
+        if(action==="set"){store.setItem(key,JSON.stringify(value));return value;}
+        if(action==="get"){const raw=store.getItem(key);return raw===null?null:JSON.parse(raw);}
+        if(action==="remove"){store.removeItem(key);return null;}
+      }
+      async function copy(text){
+        if(window.parent!==window){await parentCall("spark:clipboard",{value:text});return true;}
+        await navigator.clipboard.writeText(text);return true;
+      }
+      function readFile(){
+        return new Promise(resolve=>{const picker=document.createElement("input");picker.type="file";picker.hidden=true;picker.onchange=async()=>{const file=picker.files?.[0];resolve(file?await file.text():null);picker.remove();};document.body.append(picker);picker.click();});
+      }
+      function writeFile(name,content){
+        const blob=new Blob([content],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
+        link.href=url;link.download=name||"spark-export.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);return true;
+      }
+      const host={
+        print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},
+        ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),
+        draw,
+        ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="spark:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"spark:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},
+        request:proxiedRequest,storage,clipboard:copy,readFile,writeFile,
+        importSource:async path=>{if(Object.prototype.hasOwnProperty.call(moduleSources,path))return moduleSources[path];const response=await fetch(path);if(!response.ok)throw new Error("Could not load module "+path+" ("+response.status+").");return await response.text();},
+        updateState:(name,value)=>document.querySelectorAll("[data-spark-bind]").forEach(el=>{if(el.dataset.sparkBind===name){if(el.matches("input,select,textarea"))el.value=String(value);else el.textContent=String(value);}}),
+        shouldStop:()=>stopped
+      };
+      SparkCore.execute(source,host).then(async result=>{
+        engine=result;
+        document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});
+        document.addEventListener("input",event=>{const el=event.target.closest("[data-spark-input]");if(el&&engine){const value=el.type==="checkbox"||el.type==="radio"?el.checked:el.value;engine.runInput(el.dataset.sparkInput,value).catch(error=>console.error(error));}});
+        document.addEventListener("keydown",event=>{if(engine)engine.runKey(event.key).catch(error=>console.error(error));});
+        window.Spark={version:"1.1",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};
+        window.dispatchEvent(new CustomEvent("spark:ready",{detail:{version:"1.1"}}));
+        for(const item of __SPARK_SCRIPTS__){await new Promise(resolve=>{const script=document.createElement("script");if(item.type==="module")script.type="module";if(item.src){script.src=item.src;script.async=false;}else script.textContent=item.code;script.onload=resolve;script.onerror=()=>{console.error("JavaScript file failed: "+item.path);resolve();};document.body.append(script);if(!item.src&&item.type!=="module")resolve();});}
+      }).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:error.message},"*");console.error(error);});
+    })();`;
     const safeScripts=JSON.stringify(scripts).replace(/</g,"\\u003c");
-    const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts);
-    const safeCore=coreCode.split("</script").join("<\\/script");
-    const safeBoot=boot.split("</script").join("<\\/script");
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
+    const safeModules=JSON.stringify(modules).replace(/</g,"\\u003c");
+    const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts).replace("__SPARK_MODULES__",()=>safeModules);
+    const safeCore=coreCode.split("</script").join("<\\/script"),safeBoot=boot.split("</script").join("<\\/script");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input,select{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
   }
   function downloadBlob(blob,name){
     const url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -233,7 +378,7 @@
     const {spk,spc}=getProjectSources(),base=projectExportName();
     if(choice==="html"){
       if(!spk){log("[Open a .spk file to export HTML.]");return;}
-      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),html=await buildWebsiteHTML(spk,css,scripts);
+      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),modules=await getProjectModules(),html=await buildWebsiteHTML(spk,css,scripts,modules);
       downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),base+".html");
       log("[Exported "+base+".html]");return;
     }
@@ -244,7 +389,7 @@
       log("[Exported "+base+".css]");return;
     }
     if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
-    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=await buildWebsiteHTML(spk,css,runtimeScripts);
+    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),modules=await getProjectModules(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=await buildWebsiteHTML(spk,css,runtimeScripts,modules);
     let folderRequest=null;
     if(choice==="folder"&&window.showDirectoryPicker){
       try{folderRequest=window.showDirectoryPicker({mode:"readwrite"});}
@@ -411,6 +556,43 @@
     ['text', 'Adds a normal paragraph of text.', 'text "press the button"'],
     ['button', 'Creates a button that runs its block when clicked.', 'button "click me" {\n  print "clicked"\n}']
   ];
+  docs.push(
+    [    "icon", "Displays a built-in text icon by name. Supported names include send, search, home, heart, star, check, plus, close, settings, user, menu, and arrow.", "icon \"send\""],
+    [    "modal", "Creates a popup dialog. A close button is added automatically.", "modal \"Settings\" {\n  text \"Change your preferences here.\"\n}"],
+    [    "tabs / tab", "Creates tab navigation. Put each tab's content inside its own block.", "tabs {\n  tab \"Home\" {\n    text \"Welcome home.\"\n  }\n  tab \"Settings\" {\n    text \"Your settings.\"\n  }\n}"],
+    [    "dropdown / option", "Creates a dropdown using the options declared in its block. Add as to name it for on input.", "dropdown \"Choose a fruit\" as \"fruit\" {\n  option \"Apple\"\n  option \"Orange\"\n}"],
+    [    "checkbox", "Adds a checkbox. Use as to give it a name that on input can listen to.", "checkbox \"Remember me\" as \"remember\""],
+    [    "radio", "Adds a radio control. Use as to give it a name that on input can listen to.", "radio \"Use compact layout\" as \"compact\""],
+    [    "component", "Defines a reusable group of elements. Use component with the same name later to display it.", "component \"Card\" {\n  heading \"A reusable card\"\n  text \"Card content\"\n}\ncomponent \"Card\""],
+    [    "state / set", "Creates a state variable and updates it. Text elements that display the state variable update when it changes.", "state count = 0\ntext count\nset count = count + 1"],
+    [    "for / in", "Runs a block once for each item in an array, string, or object.", "array names = [\"Ada\", \"Sam\", \"Kai\"]\nfor name in names {\n  text name\n}"],
+    [    "delay", "Waits for the requested number of milliseconds, then runs the block. Maximum delay is five minutes.", "delay 1000 {\n  print \"One second passed\"\n}"],
+    [    "on input", "Runs a block when a named input or dropdown changes. The element's name is available as a variable.", "input \"Your name\" as \"username\"\non input \"username\" {\n  print username\n}"],
+    [    "on key", "Runs a block when the matching key is pressed in the webpage.", "on key \"Enter\" {\n  print \"Enter was pressed\"\n}"],
+    [    "show / hide / toggle", "Shows, hides, or toggles an element by its ID or CSS selector.", "hide \"#details\"\nshow \"#details\"\ntoggle \"#details\""],
+    [    "array", "Creates an array variable. Array literals use square brackets and comma-separated values.", "array scores = [10, 20, 30]\nprint scores[0]"],
+    [    "push", "Adds a value to the end of an array.", "push scores 40"],
+    [    "remove", "Removes an array item by its zero-based index.", "remove scores 0"],
+    [    "object", "Creates an object with named properties. Read properties with dot notation.", "object user {\n  name: \"Ada\",\n  role: \"Developer\"\n}\nprint user.name"],
+    [    "json.parse / json.stringify", "Converts JSON text into Spark data, or converts Spark data into JSON text.", "let data = json.parse(\"{\\\"ready\\\":true}\")\nlet saved = json.stringify(data)"],
+    [    "storage.set / storage.get / storage.remove", "Saves structured values in browser local storage, reads them later, or removes a saved key.", "storage.set \"theme\" \"dark\"\nlet theme = storage.get(\"theme\")\nstorage.remove \"theme\""],
+    [    "session.set / session.get / session.remove", "Uses session storage, which is cleared when the browser session ends.", "session.set \"draft\" \"hello\"\nlet draft = session.get(\"draft\")"],
+    [    "file.read", "Opens a file picker and returns the selected file's text. Returns null if no file is selected.", "let contents = await file.read()"],
+    [    "file.write", "Downloads a text file with the supplied name and contents.", "file.write \"notes.txt\" \"Hello from Spark!\""],
+    [    "clipboard.copy", "Copies text to the clipboard. Browser permission and a secure context may be required.", "clipboard.copy \"Copied from Spark\""],
+    [    "fetch", "Makes an HTTP request and returns parsed JSON when possible, otherwise text. CORS rules still apply.", "let result = await fetch(\"https://example.com/data\")"],
+    [    "get", "Sends an HTTP GET request and returns parsed JSON when possible, otherwise text.", "let profile = await get(\"/api/me\")"],
+    [    "post", "Sends JSON using an HTTP POST request and returns parsed JSON when possible, otherwise text.", "let result = await post(\"/api/example\", {name: \"Ada\"})"],
+    [    "header", "Adds a default header to later Spark HTTP requests.", "header \"Authorization\" \"Bearer YOUR_TOKEN\"\nlet data = await get(\"/api/private\")"],
+    [    "await", "Waits for an asynchronous operation, such as an HTTP request or file read, before continuing.", "let result = await get(\"/api/data\")\nprint result"],
+    [    "try / catch", "Handles errors without stopping the rest of the program. The catch variable contains the error message.", "try {\n  let data = await get(\"/api/data\")\n} catch error {\n  print error\n}"],
+    [    "websocket.connect", "Opens a WebSocket connection. The returned socket supports browser WebSocket properties and methods such as send() and close().", "let socket = websocket.connect(\"wss://example.com/socket\")\nsocket.send(\"hello\")"],
+    [    "url.get", "Reads a query parameter from the current page URL.", "let invite = url.get(\"invite\")"],
+    [    "auth.login", "Signs in with the Spark server account API. Provide an email and password; the server sets a secure session cookie.", "let result = await auth.login(\"you@example.com\", \"your-password\")"],
+    [    "auth.signup", "Creates an account through the Spark server account API.", "let result = await auth.signup(\"username\", \"you@example.com\", \"your-password\")"],
+    [    "auth.logout / auth.me", "Signs out of the current Spark session, or retrieves the signed-in user.", "let current = await auth.me()\nlet result = await auth.logout()"],
+    [    "import", "Loads another .spk file from the project and runs it in the same program scope. Imported files are included in project preview and exports.", "import \"helpers.spk\""]
+  );
   const spcDocs = [
     ["SPC overview","SPC files customize presentation. Keep logic in .spk and appearance in .spc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
     ["background / background-image / color","Set backgrounds, URL-backed images, and text colors. Colors must be hexadecimal.","background \"#171421\"\nbackground-image \"https://example.com/wallpaper.png\"\ncolor \"#ffffff\""],
@@ -435,7 +617,7 @@
     ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import SPC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.spc\""]
   ];
   let helpMode="spk";
-  const docKinds = {'print':'output','ask':'output','let / var':'vars','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','func / return':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','on click':'behavior','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
+  const docKinds = {'print':'output','ask':'output','let / var':'vars','state / set':'interaction','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','for / in':'interaction','func / return':'func','function':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','icon':'ui','modal':'ui','tabs / tab':'ui','dropdown / option':'ui','checkbox':'ui','radio':'ui','component':'ui','on click':'behavior','on input':'interaction','on key':'interaction','delay':'interaction','show / hide / toggle':'interaction','array':'data','push':'data','remove':'data','object':'data','json.parse / json.stringify':'data','storage.set / storage.get / storage.remove':'data','session.set / session.get / session.remove':'data','file.read':'data','file.write':'data','clipboard.copy':'data','fetch':'network','get':'network','post':'network','header':'network','await':'network','try / catch':'flow','websocket.connect':'network','url.get':'network','auth.login':'network','auth.signup':'network','auth.logout / auth.me':'network','import':'developer','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
   function highlightSPCExample(source){
     try{
       const tokens=SparkSPC.lex(source);
@@ -462,7 +644,7 @@
     const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
     $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):escapeHTML(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
-  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
+  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span><span><b class=ui>Violet</b> UI</span><span><b class=interaction>Sky</b> interaction</span><span><b class=data>Mint</b> data</span><span><b class=network>Gold</b> internet</span><span><b class=developer>Rose</b> imports</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
   code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
