@@ -97,6 +97,7 @@
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
   function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";activeFile=null;currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
   function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
+  function newJsFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";currentSupported=true;currentKind="js";currentName="untitled.js";spcSource="";code.contentEditable="true";code.textContent=source;const virtualFile=new File([source],currentName,{type:"text/javascript"});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,source);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
@@ -115,6 +116,7 @@
   $("fileModal").addEventListener("click",event=>{if(event.target===$("fileModal"))closeFileModal();});
   $("newSpkChoice").onclick=()=>{closeFileModal();newFile();};
   $("newSpcChoice").onclick=()=>{closeFileModal();newSpcFile();};
+  $("newJsChoice").onclick=()=>{closeFileModal();newJsFile();};
   $("openFolderChoice").onclick=()=>{closeFileModal();if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFileChoice").onclick=()=>{closeFileModal();openFile();};
 
