@@ -2,7 +2,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
-  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0;
+  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk";
   const terminalSession=SparkCore.createSession();
   const keywords={let:"vars",var:"vars",print:"output",ask:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",is:"flow",not:"flow",and:"flow",or:"flow",func:"func",return:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",on:"behavior",click:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
@@ -28,6 +28,12 @@
   code.addEventListener("scroll",()=>{gutter.scrollTop=code.scrollTop;});
   function paint(){setTimeout(numberLines);
     const source=readSource(),offset=caretOffset();
+    if(currentKind==="spc"&&currentSupported){
+      try{const tokens=SparkSPC.lex(source);code.innerHTML=tokens.filter(t=>t.type!=="eof").map(t=>{const cls=t.type==="word"?"spc-command":t.type==="string"?"spc-value":t.type==="color"?"spc-color":t.type==="number"?"spc-number":t.type==="comment"?"spc-comment":t.type==="punct"?"spc-punct":"";return cls?'<span class="'+cls+'">'+escapeHTML(t.value)+'</span>':escapeHTML(t.value);}).join("");}
+      catch(error){code.textContent=source;}
+      restoreCaret(offset);return;
+    }
+    if(currentKind!=="spk"){code.textContent=source;restoreCaret(offset);return;}
     const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{
       const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\d+(?:\.\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\],;=+*/%<>!-])$/.test(part)?"op":"");
@@ -59,7 +65,7 @@
     box.append(label,input,ok);parent.append(box);input.focus();return box;
   }
   function log(message){hist.textContent+=String(message)+"\n";output.scrollTop=output.scrollHeight;}
-  function clearPreview(){const doc=frame.contentDocument;if(!doc?.body)return;doc.body.replaceChildren();doc.body.style.cssText="font-family:Segoe UI,Arial,sans-serif;padding:24px;margin:0;min-height:100vh;box-sizing:border-box";stack=[doc.body];lastElement=null;}
+  function clearPreview(){stack=[];lastElement=null;frame.srcdoc="<!doctype html><html><head><meta charset=utf-8></head><body></body></html>";}
   function draw({what,value,id,url,action,property}){
     const doc=frame.contentDocument;if(!doc)return;
     if(what==="page"){doc.title=value;clearPreview();return;}
@@ -74,41 +80,188 @@
     if(id!==undefined)item.dataset.sparkId=String(id);
     stack[stack.length-1].append(item);lastElement=item;
   }
-  frame.addEventListener("load",()=>{clearPreview();frame.contentDocument.addEventListener("click",async event=>{const target=event.target.closest("[data-spark-id]");if(!target||(!engine&&!terminalEngine))return;try{await (engine||terminalEngine).runClick(Number(target.dataset.sparkId));}catch(error){log("Error: "+error.message);}});});
+  frame.setAttribute("sandbox","allow-scripts");
+  window.addEventListener("message",async event=>{if(event.source!==frame.contentWindow||!event.data||typeof event.data!=="object")return;const data=event.data;if(data.type==="spark:print")log(data.value);else if(data.type==="spark:error")log("Preview error: "+data.message);else if(data.type==="spark:ai"){try{const answer=await requestAI(data.prompt);frame.contentWindow.postMessage({type:"spark:ai-result",id:data.id,answer},"*");}catch(error){frame.contentWindow.postMessage({type:"spark:ai-result",id:data.id,error:error.message},"*");}}});
   frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>Spark Preview</title></head><body></body></html>';
-  function ask(question){
-    log(question);ps.textContent="";
-    return new Promise(resolve=>{let box=null;waitingForInput=answer=>{waitingForInput=null;box?.remove();ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};const doc=frame.contentDocument;if(doc?.body)box=askBox(doc,stack[stack.length-1]||doc.body,question,answer=>{log(answer);waitingForInput?.(answer);});else terminal.focus();});
-  }
+  function ask(question){log(question);ps.textContent="";terminal.focus();return new Promise(resolve=>{waitingForInput=answer=>{waitingForInput=null;ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};});}
   async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
-  function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
+  function stop(){runVersion++;try{frame.contentWindow.postMessage({type:"spark:stop"},"*");}catch{}engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
-    stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
-    try{
-      const result=await SparkCore.execute(readSource(),{print:log,ask,draw,ai:requestAI,shouldStop:()=>thisRun!==runVersion});
-      if(thisRun!==runVersion)return;
-      engine=result;$("run").classList.add("running");log("[Spark program finished]");
-    }catch(error){if(thisRun!==runVersion)return;log("Error: "+error.message);if(error.at!==undefined)log("Line "+(readSource().slice(0,error.at).split("\n").length));}
+    if(!currentSupported){log("[Unsupported file type. Open a supported text file.]");return;}
+    if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
+    if(!["spk","js","mjs"].includes(currentKind)){log("[Open a .spk, .js, or .mjs project file to run it.]");return;}
+    stop();const thisRun=runVersion;if(!keep)hist.textContent="";
+    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=buildWebsiteHTML(spk,css,scripts);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
+    catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
-  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\n";}
+  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";activeFile=null;currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
+  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
+  async function loadProjectFile(file){
+    if(!file)return;
+    if(dirty&&!confirm("Discard unsaved changes?"))return;
+    if(!projectFiles.includes(file))projectFiles.push(file);
+    renderProjectFiles();
+    const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
+    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
+    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
+    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
+  }
   function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFile").click();}
-  $("openFile").addEventListener("change",async event=>{const file=event.target.files[0];if(!file)return;code.textContent=await file.text();currentName=file.name;dirty=false;updateName();paint();stop();event.target.value="";});
+  $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
+  function projectPath(file){return file.sparkPath||(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);}
+  function renderProjectFiles(){
+    const host=$("projectFiles");host.replaceChildren();
+    projectFiles.forEach(file=>{let parent="";for(const part of projectPath(file).split("/").slice(0,-1)){parent=parent?parent+"/"+part:part;projectFolders.add(parent);}});
+    Array.from(projectFolders).sort((a,b)=>a.split("/").length-b.split("/").length||a.localeCompare(b)).forEach(path=>{
+      const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";item.style.paddingLeft=(10+(path.split("/").length-1)*12)+"px";
+      item.textContent=(activeFolder===path?"▾ ":"▸ ")+"📁 "+path.split("/").pop();item.onclick=()=>{activeFolder=activeFolder===path?"":path;renderProjectFiles();};host.append(item);
+    });
+    projectFiles.forEach(file=>{const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";
+      const ext=file.name.split(".").pop().toLowerCase(),path=projectPath(file);item.style.paddingLeft=(12+(path.split("/").length-1)*12)+"px";
+      item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":/^(png|jpe?g|gif|webp|svg|ico)$/i.test(ext)?"🖼️ ":"📄 ")+path.split("/").pop();item.title=path;item.onclick=()=>loadProjectFile(file);host.append(item);});
+  }
+  function cleanProjectPath(value){return value.trim().replaceAll(String.fromCharCode(92),"/").split("/").filter(Boolean).join("/");}
+  function createProjectFile(){
+    const entered=prompt("New file name (include its extension):","main.js");if(!entered)return;
+    const name=cleanProjectPath(entered);if(!name||name.split("/").some(part=>part===".."||part==="."))return;
+    const path=activeFolder?activeFolder+"/"+name:name;if(projectFiles.some(file=>projectPath(file)===path)){log("[That file already exists.]");return;}
+    const file=new File([""],name.split("/").pop(),{type:"text/plain"});Object.defineProperty(file,"sparkPath",{value:path});
+    projectFiles.push(file);projectContents.set(file,"");renderProjectFiles();loadProjectFile(file);$("addProjectMenu").classList.add("hidden");
+  }
+  function createProjectFolder(){
+    const entered=prompt("New folder name:","components");if(!entered)return;
+    const name=cleanProjectPath(entered);if(!name||name.split("/").some(part=>part===".."||part==="."))return;
+    activeFolder=activeFolder?activeFolder+"/"+name:name;let folder="";for(const part of activeFolder.split("/")){folder=folder?folder+"/"+part:part;projectFolders.add(folder);}
+    renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Created folder "+activeFolder+"]");
+  }
+  function importProjectFiles(files){
+    let added=0;for(const file of files){const path=activeFolder?activeFolder+"/"+file.name:file.name;if(projectFiles.some(existing=>projectPath(existing)===path))continue;
+      Object.defineProperty(file,"sparkPath",{value:path,configurable:true});projectFiles.push(file);added++;}
+    renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Added "+added+" file(s) to the project.]");
+  }
+  $("addProjectBtn").onclick=()=>$("addProjectMenu").classList.toggle("hidden");
+  $("createProjectFile").onclick=createProjectFile;$("createProjectFolder").onclick=createProjectFolder;
+  $("importProjectFiles").onclick=()=>{$("addProjectMenu").classList.add("hidden");$("addFilesInput").click();};
+  $("addFilesInput").addEventListener("change",event=>{importProjectFiles(Array.from(event.target.files||[]));event.target.value="";});
+  document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
+  $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
+  $("openFolderInput").addEventListener("change",async event=>{
+    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";
+    for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
+    renderProjectFiles();event.target.value="";
+    if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===projectPath(main).replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
+    else log("[The selected folder is empty.]");
+  });
 
-  const EMBEDDED_SPARK_CORE="Ly8gQnJvd3Nlci1mcmllbmRseSBTcGFyayBpbnRlcnByZXRlci4gQXN5bmMgZXhlY3V0aW9uIGFsbG93cyB0ZXJtaW5hbC1iYXNlZCBhc2sgcHJvbXB0cy4KKGZ1bmN0aW9uIChnbG9iYWwpIHsKICBmdW5jdGlvbiBsZXgoc3JjKSB7CiAgICBjb25zdCByZSA9IC9ccyt8Iy4qfChcZCsoPzpcLlxkKyk/KXwiKFteIlxuXSopInwoW0EtWmEtel9dXHcqKXwoPT18IT18PD18Pj18Wy0rKlwvJTw+PSgpe30sOyFdKXwoLikvZzsKICAgIGNvbnN0IHRva2Vucz1bXTtsZXQgbSxsaW5lPTE7CiAgICB3aGlsZSgobT1yZS5leGVjKHNyYykpKXtjb25zdFtyYXcsbnVtLHN0cixuYW1lLHN5bSxiYWRdPW07CiAgICAgIGlmKG51bSl0b2tlbnMucHVzaCh7dHlwZToibnVtIix2YWx1ZTpOdW1iZXIobnVtKSxsaW5lLGF0Om0uaW5kZXh9KTsKICAgICAgZWxzZSBpZihzdHIhPT11bmRlZmluZWQpdG9rZW5zLnB1c2goe3R5cGU6InN0ciIsdmFsdWU6c3RyLGxpbmUsYXQ6bS5pbmRleH0pOwogICAgICBlbHNlIGlmKG5hbWUpdG9rZW5zLnB1c2goe3R5cGU6Im5hbWUiLHZhbHVlOm5hbWUsbGluZSxhdDptLmluZGV4fSk7CiAgICAgIGVsc2UgaWYoc3ltKXRva2Vucy5wdXNoKHt0eXBlOiJzeW0iLHZhbHVlOnN5bSxsaW5lLGF0Om0uaW5kZXh9KTsKICAgICAgZWxzZSBpZihiYWQpdGhyb3cgT2JqZWN0LmFzc2lnbihuZXcgRXJyb3IoYmFkPT09JyInP2BMaW5lICR7bGluZX06IG1pc3NpbmcgdGhlIGNsb3NpbmcgImA6YExpbmUgJHtsaW5lfTogIiR7YmFkfSIgaXNuJ3QgYWxsb3dlZCBoZXJlYCkse2F0Om0uaW5kZXh9KTsKICAgICAgbGluZSs9cmF3LnNwbGl0KCJcbiIpLmxlbmd0aC0xOwogICAgfQogICAgdG9rZW5zLnB1c2goe3R5cGU6ImVuZCIsdmFsdWU6ImVuZCBvZiBmaWxlIixsaW5lLGF0OnNyYy5sZW5ndGh9KTtyZXR1cm4gdG9rZW5zOwogIH0KICBmdW5jdGlvbiBwYXJzZSh0b2tlbnMpewogICAgbGV0IHBvcz0wO2NvbnN0IHBlZWs9KCk9PnRva2Vuc1twb3NdLG5leHQ9KCk9PnRva2Vuc1twb3MrK10saXM9dj0+cGVlaygpLnR5cGUhPT0ic3RyIiYmcGVlaygpLnZhbHVlPT09djsKICAgIGNvbnN0IGZhaWw9d2hhdD0+e2NvbnN0IGJlZm9yZT10b2tlbnNbcG9zLTFdLHQ9cGVlaygpLGJhZD0hYmVmb3JlfHx0LmxpbmU9PT1iZWZvcmUubGluZT90OmJlZm9yZTt0aHJvdyBPYmplY3QuYXNzaWduKG5ldyBFcnJvcihgTGluZSAke2JhZC5saW5lfTogZXhwZWN0ZWQgJHt3aGF0fSBoZXJlYCkse2F0OmJhZC5hdH0pO307CiAgICBjb25zdCBlYXQ9dj0+aXModik/bmV4dCgpOmZhaWwoImEgIit2KSxpZGVudD0oKT0+cGVlaygpLnR5cGU9PT0ibmFtZSI/bmV4dCgpLnZhbHVlOmZhaWwoImEgbmFtZSBvciB2YWx1ZSIpOwogICAgZnVuY3Rpb24gYmxvY2soKXtlYXQoInsiKTtjb25zdCBib2R5PVtdO3doaWxlKCFpcygifSIpKXtpZihwZWVrKCkudHlwZT09PSJlbmQiKWZhaWwoImEgfSIpO2JvZHkucHVzaChzdGF0ZW1lbnQoKSk7fWVhdCgifSIpO3JldHVybiBib2R5O30KICAgIGZ1bmN0aW9uIGxpc3QoaXRlbSl7ZWF0KCIoIik7Y29uc3Qgb3V0PVtdO3doaWxlKCFpcygiKSIpKXtvdXQucHVzaChpdGVtKCkpO2lmKCFpcygiKSIpKWVhdCgiLCIpO31lYXQoIikiKTtyZXR1cm4gb3V0O30KICAgIGZ1bmN0aW9uIHN0YXRlbWVudCgpe2NvbnN0IG49Y29tbWFuZCgpO2lmKCFbImlmIiwid2hpbGUiLCJyZXBlYXQiLCJmdW5jIiwiYnV0dG9uIiwiY29udGFpbmVyIiwib25DbGljayJdLmluY2x1ZGVzKG4udHlwZSkpe2lmKGlzKCI7IikpbmV4dCgpO2Vsc2UgaWYocGVlaygpLnR5cGUhPT0iZW5kIiYmIWlzKCJ9IikmJnBlZWsoKS5saW5lPT09dG9rZW5zW3Bvcy0xXS5saW5lKWZhaWwoImEgOyBvciBhIG5ldyBsaW5lIik7fXJldHVybiBuO30KICAgIGZ1bmN0aW9uIGNvbW1hbmQoKXsKICAgICAgaWYoaXMoImxldCIpfHxpcygidmFyIikpe25leHQoKTtjb25zdCBuYW1lPWlkZW50KCk7ZWF0KCI9Iik7cmV0dXJue3R5cGU6ImxldCIsbmFtZSx2YWx1ZTpleHByKCl9O30KICAgICAgaWYoaXMoInByaW50Iikpe25leHQoKTtyZXR1cm57dHlwZToicHJpbnQiLHZhbHVlOmV4cHIoKX07fQogICAgICBpZihpcygicmV0dXJuIikpe25leHQoKTtyZXR1cm57dHlwZToicmV0dXJuIix2YWx1ZTpleHByKCl9O30KICAgICAgaWYoWyJ3aW5kb3ciLCJoZWFkaW5nIiwidGV4dCIsImJhY2tncm91bmQiLCJ0aXRsZSIsImltYWdlIiwiaW5wdXQiXS5pbmNsdWRlcyhwZWVrKCkudmFsdWUpJiZwZWVrKCkudHlwZT09PSJuYW1lIilyZXR1cm57dHlwZToic2NyZWVuIix3aGF0Om5leHQoKS52YWx1ZSx2YWx1ZTpleHByKCl9OwogICAgICBpZihpcygibGluayIpKXtuZXh0KCk7cmV0dXJue3R5cGU6ImxpbmsiLGxhYmVsOmV4cHIoKSx1cmw6ZXhwcigpfTt9CiAgICAgIGlmKGlzKCJzdHlsZSIpKXtuZXh0KCk7cmV0dXJue3R5cGU6InN0eWxlIixwcm9wZXJ0eTpleHByKCksdmFsdWU6ZXhwcigpfTt9CiAgICAgIGNvbnN0IGxvb2s9e2NvbG9yOiJjb2xvciIsc2l6ZToiZm9udC1zaXplIixmb250OiJmb250LWZhbWlseSIsYWxpZ246InRleHQtYWxpZ24iLHJvdW5kOiJib3JkZXItcmFkaXVzIn07CiAgICAgIGlmKHBlZWsoKS50eXBlPT09Im5hbWUiJiZPYmplY3QuaGFzT3duKGxvb2sscGVlaygpLnZhbHVlKSYmIVsiPSIsIigiXS5pbmNsdWRlcyh0b2tlbnNbcG9zKzFdLnZhbHVlKSl7Y29uc3Qgd29yZD1uZXh0KCkudmFsdWU7bGV0IHZhbHVlPWV4cHIoKTtpZih3b3JkPT09InNpemUifHx3b3JkPT09InJvdW5kIil2YWx1ZT17dHlwZToib3AiLG9wOiIrIixsZWZ0OnZhbHVlLHJpZ2h0Ont0eXBlOiJ2YWx1ZSIsdmFsdWU6InB4In19O3JldHVybnt0eXBlOiJzdHlsZSIscHJvcGVydHk6e3R5cGU6InZhbHVlIix2YWx1ZTpsb29rW3dvcmRdfSx2YWx1ZX07fQogICAgICBpZihpcygicGFnZSIpKXtuZXh0KCk7cmV0dXJue3R5cGU6InBhZ2UiLG5hbWU6ZXhwcigpfTt9CiAgICAgIGlmKGlzKCJjb250YWluZXIiKSl7bmV4dCgpO3JldHVybnt0eXBlOiJjb250YWluZXIiLGJvZHk6YmxvY2soKX07fQogICAgICBpZihpcygib24iKSl7bmV4dCgpO2VhdCgiY2xpY2siKTtyZXR1cm57dHlwZToib25DbGljayIsYm9keTpibG9jaygpfTt9CiAgICAgIGlmKGlzKCJidXR0b24iKSl7bmV4dCgpO3JldHVybnt0eXBlOiJidXR0b24iLGxhYmVsOmV4cHIoKSxib2R5OmJsb2NrKCl9O30KICAgICAgaWYoaXMoInJlcGVhdCIpKXtuZXh0KCk7cmV0dXJue3R5cGU6InJlcGVhdCIsdGltZXM6ZXhwcigpLGJvZHk6YmxvY2soKX07fQogICAgICBpZihpcygid2hpbGUiKSl7bmV4dCgpO3JldHVybnt0eXBlOiJ3aGlsZSIsdGVzdDpleHByKCksYm9keTpibG9jaygpfTt9CiAgICAgIGlmKGlzKCJpZiIpKXtuZXh0KCk7Y29uc3Qgbj17dHlwZToiaWYiLHRlc3Q6ZXhwcigpLGJvZHk6YmxvY2soKSxvdGhlcjpbXX07aWYoaXMoImVsc2UiKSl7bmV4dCgpO24ub3RoZXI9aXMoImlmIik/W3N0YXRlbWVudCgpXTpibG9jaygpO31yZXR1cm4gbjt9CiAgICAgIGlmKGlzKCJmdW5jIikpe25leHQoKTtyZXR1cm57dHlwZToiZnVuYyIsbmFtZTppZGVudCgpLHBhcmFtczpsaXN0KGlkZW50KSxib2R5OmJsb2NrKCl9O30KICAgICAgY29uc3QgZT1leHByKCk7aWYoaXMoIj0iKSl7aWYoZS50eXBlIT09InZhciIpZmFpbCgiYSB2YXJpYWJsZSBuYW1lIGJlZm9yZSB0aGUgPSIpO25leHQoKTtyZXR1cm57dHlwZToiYXNzaWduIixuYW1lOmUubmFtZSx2YWx1ZTpleHByKCl9O31yZXR1cm4gZTsKICAgIH0KICAgIGZ1bmN0aW9uIG9wZXJhdG9yKGxldmVsKXtpZihsZXZlbD09PTImJihpcygiaXMiKXx8KGlzKCIhIikmJnRva2Vuc1twb3MrMV0udmFsdWU9PT0iaXMiKSkpe2NvbnN0IGZsaXBwZWQ9bmV4dCgpLnZhbHVlPT09IiEiO2lmKGZsaXBwZWQpbmV4dCgpO2Vsc2UgaWYoaXMoIm5vdCIpfHxpcygiISIpKXtuZXh0KCk7cmV0dXJuIiE9Ijt9cmV0dXJuIGZsaXBwZWQ/IiE9IjoiPT0iO31yZXR1cm4gcGVlaygpLnR5cGUhPT0ic3RyIiYmbGV2ZWxzW2xldmVsXS5pbmNsdWRlcyhwZWVrKCkudmFsdWUpP25leHQoKS52YWx1ZTpudWxsO30KICAgIGNvbnN0IGxldmVscz1bWyJvciJdLFsiYW5kIl0sWyI9PSIsIiE9Il0sWyI8IiwiPiIsIjw9IiwiPj0iXSxbIisiLCItIl0sWyIqIiwiLyIsIiUiXV07CiAgICBmdW5jdGlvbiBleHByKGxldmVsPTApe2lmKGxldmVsPT09MiYmKGlzKCJub3QiKXx8aXMoIiEiKSkpe25leHQoKTtyZXR1cm57dHlwZToibm90Iix2YWx1ZTpleHByKDIpfTt9aWYobGV2ZWw9PT1sZXZlbHMubGVuZ3RoKXJldHVybiB1bmFyeSgpO2xldCBsZWZ0PWV4cHIobGV2ZWwrMSksb3A7d2hpbGUoKG9wPW9wZXJhdG9yKGxldmVsKSkpbGVmdD17dHlwZToib3AiLG9wLGxlZnQscmlnaHQ6ZXhwcihsZXZlbCsxKX07cmV0dXJuIGxlZnQ7fQogICAgZnVuY3Rpb24gdW5hcnkoKXtpZihpcygiLSIpKXtuZXh0KCk7cmV0dXJue3R5cGU6Im9wIixvcDoiLSIsbGVmdDp7dHlwZToidmFsdWUiLHZhbHVlOjB9LHJpZ2h0OnVuYXJ5KCl9O31jb25zdCB0PXBlZWsoKTtpZihpcygiYXNrIikpe25leHQoKTtyZXR1cm57dHlwZToiYXNrIixwcm9tcHQ6ZXhwcigpfTt9aWYodC50eXBlPT09Im51bSJ8fHQudHlwZT09PSJzdHIiKXtuZXh0KCk7cmV0dXJue3R5cGU6InZhbHVlIix2YWx1ZTp0LnZhbHVlfTt9aWYoaXMoIigiKSl7bmV4dCgpO2NvbnN0IGU9ZXhwcigpO2VhdCgiKSIpO3JldHVybiBlO31jb25zdCBuYW1lPWlkZW50KCk7cmV0dXJuIGlzKCIoIik/e3R5cGU6ImNhbGwiLG5hbWUsYXJnczpsaXN0KGV4cHIpfTp7dHlwZToidmFyIixuYW1lfTt9CiAgICBjb25zdCBwcm9ncmFtPVtdO3doaWxlKHBlZWsoKS50eXBlIT09ImVuZCIpcHJvZ3JhbS5wdXNoKHN0YXRlbWVudCgpKTtyZXR1cm4gcHJvZ3JhbTsKICB9CiAgY29uc3Qgc2FtZT0oYSxiKT0+dHlwZW9mIGE9PT0ic3RyaW5nIiYmdHlwZW9mIGI9PT0ic3RyaW5nIj9hLnRvTG93ZXJDYXNlKCk9PT1iLnRvTG93ZXJDYXNlKCk6YT09PWI7CiAgY29uc3Qgb3BzPXsiKyI6KGEsYik9PmErYiwiLSI6KGEsYik9PmEtYiwiKiI6KGEsYik9PmEqYiwiLyI6KGEsYik9PmEvYiwiJSI6KGEsYik9PmElYiwiPCI6KGEsYik9PmE8YiwiPiI6KGEsYik9PmE+YiwiPD0iOihhLGIpPT5hPD1iLCI+PSI6KGEsYik9PmE+PWIsIj09IjpzYW1lLCIhPSI6KGEsYik9PiFzYW1lKGEsYiksYW5kOihhLGIpPT5Cb29sZWFuKGEmJmIpLG9yOihhLGIpPT5Cb29sZWFuKGF8fGIpfTsKICBjbGFzcyBSZXR1cm57Y29uc3RydWN0b3IodmFsdWUpe3RoaXMudmFsdWU9dmFsdWU7fX0KICBhc3luYyBmdW5jdGlvbiBleGVjdXRlKHNvdXJjZSxob3N0LHNlc3Npb24pewogICAgY29uc3QgYnV0dG9ucz1bXTtsZXQgbGFzdD0tMTtjb25zdCByb290PXNlc3Npb24/LnNjb3BlfHxPYmplY3QuY3JlYXRlKG51bGwpOwogICAgZnVuY3Rpb24gZmluZChzY29wZSxuYW1lKXtpZighKG5hbWUgaW4gc2NvcGUpKXRocm93IG5ldyBFcnJvcignIicrbmFtZSsnIiBpcyBub3QgZGVmaW5lZCcpO3doaWxlKCFPYmplY3QuaGFzT3duKHNjb3BlLG5hbWUpKXNjb3BlPU9iamVjdC5nZXRQcm90b3R5cGVPZihzY29wZSk7cmV0dXJuIHNjb3BlO30KICAgIGFzeW5jIGZ1bmN0aW9uIHJ1bihub2RlLHNjb3BlKXsKICAgICAgaWYoaG9zdC5zaG91bGRTdG9wPy4oKSl0aHJvdyBuZXcgRXJyb3IoIkV4ZWN1dGlvbiBzdG9wcGVkLiIpOwogICAgICBpZihBcnJheS5pc0FycmF5KG5vZGUpKXtmb3IoY29uc3QgbiBvZiBub2RlKWF3YWl0IHJ1bihuLHNjb3BlKTtyZXR1cm47fQogICAgICBzd2l0Y2gobm9kZS50eXBlKXsKICAgICAgICBjYXNlInZhbHVlIjpyZXR1cm4gbm9kZS52YWx1ZTsKICAgICAgICBjYXNlInZhciI6cmV0dXJuIGZpbmQoc2NvcGUsbm9kZS5uYW1lKVtub2RlLm5hbWVdOwogICAgICAgIGNhc2UibGV0IjpzY29wZVtub2RlLm5hbWVdPWF3YWl0IHJ1bihub2RlLnZhbHVlLHNjb3BlKTtyZXR1cm47CiAgICAgICAgY2FzZSJhc3NpZ24iOmZpbmQoc2NvcGUsbm9kZS5uYW1lKVtub2RlLm5hbWVdPWF3YWl0IHJ1bihub2RlLnZhbHVlLHNjb3BlKTtyZXR1cm47CiAgICAgICAgY2FzZSJwcmludCI6aG9zdC5wcmludChTdHJpbmcoYXdhaXQgcnVuKG5vZGUudmFsdWUsc2NvcGUpKSk7cmV0dXJuOwogICAgICAgIGNhc2Uic2NyZWVuIjp7Y29uc3QgaWQ9WyJoZWFkaW5nIiwidGV4dCIsImltYWdlIiwiaW5wdXQiXS5pbmNsdWRlcyhub2RlLndoYXQpP2J1dHRvbnMubGVuZ3RoOnVuZGVmaW5lZDtob3N0LmRyYXcoe3doYXQ6bm9kZS53aGF0LHZhbHVlOlN0cmluZyhhd2FpdCBydW4obm9kZS52YWx1ZSxzY29wZSkpLGlkfSk7aWYoaWQhPT11bmRlZmluZWQpe2xhc3Q9aWQ7YnV0dG9ucy5wdXNoKHtib2R5OltdLHNjb3BlfSk7fXJldHVybjt9CiAgICAgICAgY2FzZSJsaW5rIjp7Y29uc3QgaWQ9YnV0dG9ucy5sZW5ndGg7aG9zdC5kcmF3KHt3aGF0OiJsaW5rIix2YWx1ZTpTdHJpbmcoYXdhaXQgcnVuKG5vZGUubGFiZWwsc2NvcGUpKSx1cmw6U3RyaW5nKGF3YWl0IHJ1bihub2RlLnVybCxzY29wZSkpLGlkfSk7bGFzdD1pZDtidXR0b25zLnB1c2goe2JvZHk6W10sc2NvcGV9KTtyZXR1cm47fQogICAgICAgIGNhc2Uic3R5bGUiOmhvc3QuZHJhdyh7d2hhdDoic3R5bGUiLHByb3BlcnR5OlN0cmluZyhhd2FpdCBydW4obm9kZS5wcm9wZXJ0eSxzY29wZSkpLHZhbHVlOlN0cmluZyhhd2FpdCBydW4obm9kZS52YWx1ZSxzY29wZSkpfSk7cmV0dXJuOwogICAgICAgIGNhc2UicGFnZSI6aG9zdC5kcmF3KHt3aGF0OiJwYWdlIix2YWx1ZTpTdHJpbmcoYXdhaXQgcnVuKG5vZGUubmFtZSxzY29wZSkpfSk7cmV0dXJuOwogICAgICAgIGNhc2UiY29udGFpbmVyIjpob3N0LmRyYXcoe3doYXQ6ImNvbnRhaW5lciIsYWN0aW9uOiJzdGFydCJ9KTthd2FpdCBydW4obm9kZS5ib2R5LHNjb3BlKTtob3N0LmRyYXcoe3doYXQ6ImNvbnRhaW5lciIsYWN0aW9uOiJlbmQifSk7cmV0dXJuOwogICAgICAgIGNhc2Uib25DbGljayI6aWYobGFzdDwwKXRocm93IG5ldyBFcnJvcigib24gY2xpY2sgbXVzdCBjb21lIGFmdGVyIGFuIGVsZW1lbnQiKTtidXR0b25zW2xhc3RdPXtib2R5Om5vZGUuYm9keSxzY29wZX07cmV0dXJuOwogICAgICAgIGNhc2UiYnV0dG9uIjp7Y29uc3QgaWQ9YnV0dG9ucy5sZW5ndGg7aG9zdC5kcmF3KHt3aGF0OiJidXR0b24iLHZhbHVlOlN0cmluZyhhd2FpdCBydW4obm9kZS5sYWJlbCxzY29wZSkpLGlkfSk7bGFzdD1pZDtidXR0b25zLnB1c2goe2JvZHk6bm9kZS5ib2R5LHNjb3BlfSk7cmV0dXJuO30KICAgICAgICBjYXNlIm5vdCI6cmV0dXJuICFhd2FpdCBydW4obm9kZS52YWx1ZSxzY29wZSk7CiAgICAgICAgY2FzZSJvcCI6e2NvbnN0IGE9YXdhaXQgcnVuKG5vZGUubGVmdCxzY29wZSk7aWYobm9kZS5vcD09PSJhbmQiJiYhYSlyZXR1cm4gZmFsc2U7aWYobm9kZS5vcD09PSJvciImJmEpcmV0dXJuIHRydWU7cmV0dXJuIG9wc1tub2RlLm9wXShhLGF3YWl0IHJ1bihub2RlLnJpZ2h0LHNjb3BlKSk7fQogICAgICAgIGNhc2UiYXNrIjpyZXR1cm4gc2NvcGUuYW5zd2VyPWF3YWl0IGhvc3QuYXNrKFN0cmluZyhhd2FpdCBydW4obm9kZS5wcm9tcHQsc2NvcGUpKSk7CiAgICAgICAgY2FzZSJyZXBlYXQiOntjb25zdCBuPWF3YWl0IHJ1bihub2RlLnRpbWVzLHNjb3BlKTtmb3IobGV0IGk9MDtpPG47aSsrKWF3YWl0IHJ1bihub2RlLmJvZHksc2NvcGUpO3JldHVybjt9CiAgICAgICAgY2FzZSJpZiI6YXdhaXQgcnVuKGF3YWl0IHJ1bihub2RlLnRlc3Qsc2NvcGUpP25vZGUuYm9keTpub2RlLm90aGVyLHNjb3BlKTtyZXR1cm47CiAgICAgICAgY2FzZSJ3aGlsZSI6e2xldCBndWFyZD0wO3doaWxlKGF3YWl0IHJ1bihub2RlLnRlc3Qsc2NvcGUpKXtpZigrK2d1YXJkPjEwMDAwMCl0aHJvdyBuZXcgRXJyb3IoIkxvb3Agc3RvcHBlZDogdG9vIG1hbnkgcmVwZXRpdGlvbnMuIik7YXdhaXQgcnVuKG5vZGUuYm9keSxzY29wZSk7fXJldHVybjt9CiAgICAgICAgY2FzZSJmdW5jIjpzY29wZVtub2RlLm5hbWVdPXsuLi5ub2RlLHNjb3BlfTtyZXR1cm47CiAgICAgICAgY2FzZSJyZXR1cm4iOnRocm93IG5ldyBSZXR1cm4oYXdhaXQgcnVuKG5vZGUudmFsdWUsc2NvcGUpKTsKICAgICAgICBjYXNlImNhbGwiOntpZihub2RlLm5hbWU9PT0iYWkiKXtpZihub2RlLmFyZ3MubGVuZ3RoIT09MSl0aHJvdyBuZXcgRXJyb3IoImFpKCkgZXhwZWN0cyBleGFjdGx5IG9uZSBwcm9tcHQuIik7aWYodHlwZW9mIGhvc3QuYWkhPT0iZnVuY3Rpb24iKXRocm93IG5ldyBFcnJvcigiQUkgaXMgdW5hdmFpbGFibGUgaW4gdGhpcyBTcGFyayBlbnZpcm9ubWVudC4iKTtyZXR1cm4gYXdhaXQgaG9zdC5haShTdHJpbmcoYXdhaXQgcnVuKG5vZGUuYXJnc1swXSxzY29wZSkpKTt9Y29uc3QgZm49ZmluZChzY29wZSxub2RlLm5hbWUpW25vZGUubmFtZV07aWYoZm4/LnR5cGUhPT0iZnVuYyIpdGhyb3cgbmV3IEVycm9yKCciJytub2RlLm5hbWUrJyIgaXMgbm90IGEgZnVuY3Rpb24nKTtjb25zdCBsb2NhbD1PYmplY3QuY3JlYXRlKGZuLnNjb3BlKTtmb3IobGV0IGk9MDtpPGZuLnBhcmFtcy5sZW5ndGg7aSsrKWxvY2FsW2ZuLnBhcmFtc1tpXV09YXdhaXQgcnVuKG5vZGUuYXJnc1tpXT8/e3R5cGU6InZhbHVlIix2YWx1ZTowfSxzY29wZSk7dHJ5e2F3YWl0IHJ1bihmbi5ib2R5LGxvY2FsKTt9Y2F0Y2goZSl7aWYoZSBpbnN0YW5jZW9mIFJldHVybilyZXR1cm4gZS52YWx1ZTt0aHJvdyBlO31yZXR1cm4gMDt9CiAgICAgIH0KICAgIH0KICAgIGNvbnN0IHByb2dyYW09cGFyc2UobGV4KHNvdXJjZSkpO2F3YWl0IHJ1bihwcm9ncmFtLHJvb3QpOwogICAgcmV0dXJue3J1bkNsaWNrOmFzeW5jIGlkPT57Y29uc3QgYj1idXR0b25zW2lkXTtpZihiKWF3YWl0IHJ1bihiLmJvZHksYi5zY29wZSk7fSxidXR0b25Db3VudDpidXR0b25zLmxlbmd0aCxzY29wZTpyb290fTsKICB9CiAgZ2xvYmFsLlNwYXJrQ29yZT17bGV4LHBhcnNlLGV4ZWN1dGUsY3JlYXRlU2Vzc2lvbjooKT0+KHtzY29wZTpPYmplY3QuY3JlYXRlKG51bGwpfSl9Owp9KSh3aW5kb3cpOwo=";
-  function exportWebsite(){
-    const source=readSource();
+  function getProjectSources(){
+    const activePath=activeFile?projectPath(activeFile):currentName,basePath=activePath.replace(/\.[^.]+$/,"").toLowerCase();let spk=currentKind==="spk"?readSource():"",spc=currentKind==="spc"?readSource():spcSource;
+    for(const file of projectFiles){const path=projectPath(file).replace(/\.[^.]+$/,"").toLowerCase();if(path!==basePath)continue;const ext=file.name.split(".").pop().toLowerCase();if(ext==="spk"&&!spk)spk=projectContents.get(file)||"";if(ext==="spc"&&!spc)spc=projectContents.get(file)||"";}
+    return {spk,spc};
+  }
+  async function getProjectScripts(){const scripts=[];for(const file of projectFiles){const ext=file.name.split(".").pop().toLowerCase();if(ext!=="js"&&ext!=="mjs")continue;const codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);scripts.push({path:projectPath(file),type:ext==="mjs"?"module":"classic",code:codeText});}scripts.sort((a,b)=>a.path.localeCompare(b.path));return scripts;}
+  function compileSPCCSS(source){
+    if(!source)return "";
+    const doc=document.implementation.createHTMLDocument("SPC export");
+    const result=SparkSPC.apply(doc,source);
+    return result.css||"";
+  }
+  function buildWebsiteHTML(source,spcCss,scripts=[]){
     const coreCode=decodeURIComponent(Array.from(atob(EMBEDDED_SPARK_CORE),c=>"%"+c.charCodeAt(0).toString(16).padStart(2,"0")).join(""));
-    const runtime='(function(){const source=__SPARK_SOURCE__;const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);last=box;}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>console.log(value),ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>false};SparkCore.execute(source,host).then(result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);console.error(error);});})();';
-    const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source));
+    const runtime='(function(){const source=__SPARK_SOURCE__;let stopped=false;window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="spark:stop")stopped=true;});window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:event.message},"*");});const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="spark:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"spark:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>stopped};SparkCore.execute(source,host).then(async result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});window.Spark={version:"1.0",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};window.dispatchEvent(new CustomEvent("spark:ready",{detail:{version:"1.0"}}));for(const item of __SPARK_SCRIPTS__){await new Promise(resolve=>{const script=document.createElement("script");if(item.type==="module")script.type="module";if(item.src){script.src=item.src;script.async=false;}else script.textContent=item.code;script.onload=resolve;script.onerror=()=>{console.error("JavaScript file failed: "+item.path);resolve();};document.body.append(script);if(!item.src&&item.type!=="module")resolve();});}}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:error.message},"*");console.error(error);});})();';
+    const safeScripts=JSON.stringify(scripts).replace(/</g,"\\u003c");
+    const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts);
     const safeCore=coreCode.split("</script").join("<\\/script");
     const safeBoot=boot.split("</script").join("<\\/script");
-    const bundle='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
-    const blob=new Blob([bundle],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-    a.href=url;a.download=(currentName.endsWith(".spk")?currentName.slice(0,-4):currentName)+".html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    log("[Exported standalone website: "+a.download+"]");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
   }
-  function saveFile(){const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=currentName.endsWith(".spk")?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  function downloadBlob(blob,name){
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+  function crc32(bytes){
+    let crc=-1;
+    for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+    return (crc^-1)>>>0;
+  }
+  function makeZip(files){
+    const enc=new TextEncoder(),local=[],central=[];let offset=0;
+    const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+    for(const file of files){
+      const name=enc.encode(file.name),data=file.bytes instanceof Uint8Array?file.bytes:new Uint8Array(file.bytes),crc=crc32(data);
+      const header=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name]);
+      local.push(header,data);
+      const dir=new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]);
+      central.push(dir);offset+=header.length+data.length;
+    }
+    const centralSize=central.reduce((n,x)=>n+x.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
+    return new Blob([...local,...central,end],{type:"application/zip"});
+  }
+  function projectExportName(){return currentName.replace(/\.[^.]+$/,"")||"spark-project";}
+  async function collectProjectFiles(spk,spc,html,css){
+    const files=[],seen=new Set(),base=projectExportName();
+    for(const file of projectFiles){
+      const path=projectPath(file);if(!path||seen.has(path))continue;seen.add(path);
+      const content=file===activeFile?readSource():projectContents.get(file);
+      files.push({name:path,bytes:content!==undefined?new TextEncoder().encode(content):new Uint8Array(await file.arrayBuffer())});
+    }
+    if(currentKind==="spk"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spk)});
+    if(currentKind==="spc"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spc)});
+    if(spc&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spc"))files.push({name:base+".spc",bytes:new TextEncoder().encode(spc)});
+    if(spk&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spk"))files.push({name:base+".spk",bytes:new TextEncoder().encode(spk)});
+    files.push({name:"index.html",bytes:new TextEncoder().encode(html)});
+    files.push({name:"styles.css",bytes:new TextEncoder().encode(css)});
+    return files;
+  }
+  async function exportChoice(choice){
+    const {spk,spc}=getProjectSources(),base=projectExportName();
+    if(choice==="html"){
+      if(!spk){log("[Open a .spk file to export HTML.]");return;}
+      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),html=buildWebsiteHTML(spk,css,scripts);
+      downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),base+".html");
+      log("[Exported "+base+".html]");return;
+    }
+    if(choice==="css"){
+      if(!spc){log("[Open a .spc file or a project containing one to export CSS.]");return;}
+      const css=compileSPCCSS(spc);
+      downloadBlob(new Blob([css],{type:"text/css;charset=utf-8"}),base+".css");
+      log("[Exported "+base+".css]");return;
+    }
+    if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
+    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=buildWebsiteHTML(spk,css,runtimeScripts);
+    let folderRequest=null;
+    if(choice==="folder"&&window.showDirectoryPicker){
+      try{folderRequest=window.showDirectoryPicker({mode:"readwrite"});}
+      catch(error){log("[Folder export unavailable; downloading a ZIP instead.]");}
+    }
+    const files=await collectProjectFiles(spk,spc,html,css);
+    if(folderRequest){
+      try{
+        const root=await folderRequest;
+        for(const file of files){
+          const parts=file.name.split("/");let dir=root;
+          for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});
+          const handle=await dir.getFileHandle(parts[parts.length-1],{create:true}),w=await handle.createWritable();
+          await w.write(file.bytes);await w.close();
+        }
+        log("[Exported project folder with "+files.length+" files.]");return;
+      }catch(error){if(error.name==="AbortError"){log("[Folder export cancelled.]");return;}log("[Folder export unavailable; downloading a ZIP instead.]");}
+    }
+    downloadBlob(makeZip(files),base+".zip");
+    log("[Exported project ZIP with "+files.length+" files.]");
+  }
+  function openExportModal(){
+    const modal=$("exportModal"),{spk,spc}=getProjectSources();
+    $("exportHtml").disabled=!spk;$("exportCss").disabled=!spc;
+    $("exportZip").disabled=!(spk&&spc);$("exportFolder").disabled=!(spk&&spc);
+    modal.hidden=false;document.body.classList.add("export-open");
+    $("closeExport").focus();
+  }
+  function closeExportModal(){
+    $("exportModal").hidden=true;document.body.classList.remove("export-open");
+  }
+  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const source=readSource();if(activeFile)projectContents.set(activeFile,source);const blob=new Blob([source],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=currentName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
@@ -139,7 +292,7 @@
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
     else terminalCommand(value);
   });
-  $("export").onclick=exportWebsite;$("new").onclick=newFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
+  $("export").onclick=openExportModal;$("closeExport").onclick=closeExportModal;$("exportModal").addEventListener("click",event=>{if(event.target===$("exportModal"))closeExportModal();});document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("exportModal").hidden)closeExportModal();});$("exportHtml").onclick=()=>{closeExportModal();exportChoice("html");};$("exportCss").onclick=()=>{closeExportModal();exportChoice("css");};$("exportZip").onclick=()=>{closeExportModal();exportChoice("zip");};$("exportFolder").onclick=()=>{closeExportModal();exportChoice("folder");};$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
   
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
@@ -149,6 +302,7 @@
     ['Find an AI model', 'For Groq, open Groq Console and go to Models or the model list. Choose a model that supports text generation or chat completions, then copy its exact model ID into AI_MODEL. Do not choose text-to-speech, transcription, or audio-only models for ai(). Example text model ID: openai/gpt-oss-120b. Model availability can change.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b'],
     ['Groq setup', 'Create a Groq API key in Groq Console. In the Spark server environment, set AI_PROVIDER to groq, AI_MODEL to a text-generation model ID, and GROQ_API_KEY to your private key. Keep the key secret. Example model ID shown below; check Groq Console to confirm it is currently available to your account.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
     ['Gemini setup', 'Create a Gemini API key in Google AI Studio. In the Spark server environment, set AI_PROVIDER to gemini, AI_MODEL to a Gemini model ID available to your account, and GEMINI_API_KEY to your private key. Do not set the Groq provider at the same time.', 'AI_PROVIDER=gemini\nAI_MODEL=your-gemini-model-id\nGEMINI_API_KEY=your-private-key'],
+    ["JavaScript project files","Add .js files for regular browser JavaScript and .mjs files for JavaScript modules. Spark renders the .spk page first, then runs project scripts in alphabetical folder-path order. JavaScript files are bundled into generated websites and their original files are preserved in ZIP and folder exports. .cjs files are preserved as source but are not run in a browser.","// main.js\nSpark.onReady(() => {\n  document.querySelector(\"h1\")?.addEventListener(\"click\", () => {\n    Spark.log(\"Heading clicked!\");\n  });\n});"],
     ['Where AI settings go', 'AI provider settings are server environment variables, not Spark language commands. In Render, open the Spark server service, go to Environment, add or update the variables, and save. The server restarts or redeploys to apply them. A developer running their own Spark server can set the same variables in their local server environment.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
     ['AI key safety', 'Never share an API key, paste it into Spark code, commit it to GitHub, or include it in an exported website. Keep it in the server environment. The hosted Spark server uses the key configured by its operator; this setup does not give every Studio user a separate personal key.', 'GROQ_API_KEY=keep-this-private'],
     ['let / var', 'Creates a variable to save information. You can update it later.', 'let score = 0\nscore = score + 1\nprint score'],
@@ -179,16 +333,40 @@
     ['text', 'Adds a normal paragraph of text.', 'text "press the button"'],
     ['button', 'Creates a button that runs its block when clicked.', 'button "click me" {\n  print "clicked"\n}']
   ];
+  const spcDocs = [
+    ["SPC overview","SPC files customize presentation. Keep logic in .spk and appearance in .spc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
+    ["background / background-image / color","Set backgrounds, URL-backed images, and text colors. Colors must be hexadecimal.","background \"#171421\"\nbackground-image \"https://example.com/wallpaper.png\"\ncolor \"#ffffff\""],
+    ["theme / opacity","Choose a light or dark base theme and set transparency.","theme \"dark\"\nopacity 0.9"],
+    ["border / border-color / border-width / radius / shadow / blur","Control borders, corner rounding, shadows, and blur.","border 1\nborder-color \"#c4a1ff\"\nradius 12\nshadow \"soft\""],
+    ["visibility / display / overflow","Control visibility, display mode, and overflow behavior.","visibility \"visible\"\ndisplay \"flex\"\noverflow \"auto\""],
+    ["font / font-size / font-weight / font-style","Control font family, size, weight, and style.","font \"Nunito\"\nfont-size 18\nfont-weight \"bold\""],
+    ["text-align / text-decoration / text-transform / letter-spacing / line-height / text-shadow / word-spacing / text-overflow / text-wrap","Control text layout and appearance.","text-align \"center\"\ntext-transform \"uppercase\"\nline-height 1.5"],
+    ["position / top / bottom / left / right / width / height / min-width / max-width / min-height / max-height","Control positioning and dimensions.","position \"relative\"\nwidth 100%\nmax-width 900"],
+    ["margin / padding / align / justify / direction / gap / z-index","Control spacing, alignment, layout direction, and layers.","direction \"row\"\nalign \"center\"\njustify \"space-between\"\ngap 12"],
+    ["button-style / input-style / container-style / card-style / panel-style / menu-style / dropdown-style","Apply named presets to common UI components.","selector \"button\" { button-style \"primary\" }"],
+    ["checkbox-style / slider-style / tooltip-style / modal-style / scrollbar-style / icon-style / image-style","Customize common controls and visual components.","selector \"img\" { image-style \"rounded\" }"],
+    ["hover / active / focus / disabled / selected / checked","Set interactive state styles inside a selector block.","selector \"button\" { hover { background \"#d7b8ff\" } }"],
+    ["transition / transition-speed / cursor / transform / rotate / scale","Control interaction transitions and transformations.","selector \"button\" { transition \"all .2s ease\"\nscale 1.03\ncursor \"pointer\" }"],
+    ["animation / animation-speed / animation-delay / fade-in / fade-out / slide-in / slide-out / bounce / pulse / shake / spin / glow","Add motion and visual effects.","selector \"heading\" { fade-in\nanimation-speed \".6s\" }"],
+    ["outline / filter / brightness / saturation / contrast / grayscale","Control outlines and image or element filters.","selector \"img\" { grayscale 0 }"],
+    ["screen / mobile / tablet / desktop / orientation / breakpoint / hide-on / show-on / responsive-width / responsive-height","Create responsive presentation rules.","mobile { width 100% }\ndesktop { max-width 1100 }"],
+    ["window-background / window-border / window-radius / window-shadow / window-size / window-position / titlebar / sidebar / toolbar / navigation","Customize app-like window regions and layout.","window-background \"#171421\"\nwindow-radius 16"],
+    ["terminal-background / terminal-color / terminal-font / terminal-size / terminal-cursor / terminal-prompt / terminal-selection / terminal-scrollbar / terminal-error-color / terminal-success-color","Customize terminal appearance and status colors.","terminal-background \"#100e1c\"\nterminal-color \"#ffffff\"\nterminal-success-color \"#b8e6c1\""],
+    ["selector","Select an element or component for styling.","selector \"button\" { background \"#c4a1ff\" }"],
+    ["class / apply / inherit","Define and reuse named style groups or inherit component styling.","class \"primary\" { color \"#ffffff\" }\napply \"primary\""],
+    ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import SPC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.spc\""]
+  ];
+  let helpMode="spk";
   const docKinds = {'print':'output','ask':'output','let / var':'vars','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','func / return':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','on click':'behavior','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
   function showDocs(){
-    const wanted=$("search").value.trim().toLowerCase();
-    const found=docs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
-    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(docKinds[name]||"")+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches. Try a command name like <b>print</b>, <b>repeat</b>, or <b>button</b>.</p>';
+    const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="spc"?spcDocs:docs;
+    const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
-  function openHelp(){ $("help").hidden=false;$("search").value="";showDocs();$("search").focus(); }
-
-  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
-  code.addEventListener("input",()=>{dirty=true;updateName();paint();});
+  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
+  function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
+  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
+  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
   });
