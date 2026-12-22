@@ -86,8 +86,7 @@
     log(question);ps.textContent="";
     return new Promise(resolve=>{let box=null;waitingForInput=answer=>{waitingForInput=null;box?.remove();ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};const doc=frame.contentDocument;if(doc?.body)box=askBox(doc,stack[stack.length-1]||doc.body,question,answer=>{log(answer);waitingForInput?.(answer);});else terminal.focus();});
   }
-  async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}  function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}  async function run(keep){
-    if(!currentSupported){log("[Unsupported file type. Open a supported text file.]");return;}
+  async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}  function stop(){runVersion++;engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}  async function run(keep){    if(!currentSupported){log("[Unsupported file type. Open a supported text file.]");return;}
     if(currentKind!=="spk"&&currentKind!=="spc"){log("[Only .spk files can run. Other files are editable project files.]");return;}
     if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(frame.contentDocument,spcSource);SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";clearPreview();
@@ -177,8 +176,7 @@
     return {spk,spc};
   }
   function compileSPCCSS(source){
-    if(!source)return "";
-    const doc=document.implementation.createHTMLDocument("SPC export");
+    if(!source)return "";    const doc=document.implementation.createHTMLDocument("SPC export");
     const result=SparkSPC.apply(doc,source);
     return result.css||"";
   }
@@ -267,13 +265,12 @@
   function openExportModal(){
     const modal=$("exportModal"),{spk,spc}=getProjectSources();
     $("exportHtml").disabled=!spk;$("exportCss").disabled=!spc;
-    $("exportZip").disabled=!(spk&&spc);$("exportFolder").disabled=!(spk&&spc);
-    modal.hidden=false;document.body.classList.add("export-open");
+    $("exportZip").disabled=!(spk&&spc);$("exportFolder").disabled=!(spk&&spc);    modal.hidden=false;document.body.classList.add("export-open");
     $("closeExport").focus();
   }
   function closeExportModal(){
     $("exportModal").hidden=true;document.body.classList.remove("export-open");  }
-  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const source=readSource();if(activeFile)projectContents.set(activeFile,source);const blob=new Blob([source],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
+  function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const source=readSource();if(activeFile)projectContents.set(activeFile,source);const blob=new Blob([source],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=currentName;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
@@ -358,7 +355,3 @@
     ["hover / active / focus / disabled / selected / checked","Set interactive state styles inside a selector block.","selector \"button\" { hover { background \"#d7b8ff\" } }"],
     ["transition / transition-speed / cursor / transform / rotate / scale","Control interaction transitions and transformations.","selector \"button\" { transition \"all .2s ease\"\nscale 1.03\ncursor \"pointer\" }"],
     ["animation / animation-speed / animation-delay / fade-in / fade-out / slide-in / slide-out / bounce / pulse / shake / spin / glow","Add motion and visual effects.","selector \"heading\" { fade-in\nanimation-speed \".6s\" }"],
-    ["outline / filter / brightness / saturation / contrast / grayscale","Control outlines and image or element filters.","selector \"img\" { grayscale 0 }"],
-    ["screen / mobile / tablet / desktop / orientation / breakpoint / hide-on / show-on / responsive-width / responsive-height","Create responsive presentation rules.","mobile { width 100% }\ndesktop { max-width 1100 }"],
-    ["window-background / window-border / window-radius / window-shadow / window-size / window-position / titlebar / sidebar / toolbar / navigation","Customize app-like window regions and layout.","window-background \"#171421\"\nwindow-radius 16"],
-    ["terminal-background / terminal-color / terminal-font / terminal-size / terminal-cursor / terminal-prompt / terminal-selection / terminal-scrollbar / terminal-error-color / terminal-success-color","Customize terminal appearance and status colors.","terminal-background \"#100e1c\"\nterminal-color \"#ffffff\"\nterminal-success-color \"#b8e6c1\""],
