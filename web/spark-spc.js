@@ -14,13 +14,14 @@
     const push=(type,value,at,l)=>out.push({type,value,at,line:l});
     while(i<source.length){
       const at=i,l=line,c=source[i];
-      if(/\s/.test(c)){if(c==="\n")line++;i++;continue;}
-      if(c==="#"&&source[i+1]==="#"){while(i<source.length&&source[i]!=="\n")i++;continue;}
-      if(c==="/"&&source[i+1]==="/"){while(i<source.length&&source[i]!=="\n")i++;continue;}
-      if(c==='"'||c==="'"){const q=c;i++;let value="";while(i<source.length&&source[i]!==q){if(source[i]==="\\"){i++;const e=source[i];value+=e==="n"?"\n":e==="t"?"\t":e||"";i++;}else{if(source[i]==="\n")line++;value+=source[i++];}}if(source[i]!==q)throw Object.assign(new Error("Line "+l+": missing closing quote"),{at});i++;push("string",value,at,l);continue;}
-      if(c==="#"&&/[0-9a-f]/i.test(source[i+1]||"")){const m=source.slice(i).match(/^#[0-9a-fA-F]{3,8}\b/);if(m){i+=m[0].length;push("color",m[0],at,l);continue;}}
-      const number=source.slice(i).match(/^-?(?:\d+\.?\d*|\.\d+)(?:px|rem|em|vh|vw|%)?/i);if(number){i+=number[0].length;push("number",number[0],at,l);continue;}
-      const word=source.slice(i).match(/^[A-Za-z_][\w-]*/);if(word){i+=word[0].length;push("word",word[0],at,l);continue;}
+      if(/\\s/.test(c)){let value="";while(i<source.length&&/\\s/.test(source[i])){if(source[i]==="\\n")line++;value+=source[i++];}push("space",value,at,l);continue;}
+      if(c==="#"&&source[i+1]!=="#"&&!/^#[0-9a-f]{3,4}(?:[0-9a-f]{2}){0,2}(?![\\w-])/i.test(source.slice(i))){let value="";while(i<source.length&&source[i]!=="\\n")value+=source[i++];push("comment",value,at,l);continue;}
+      if(c==="#"&&source[i+1]==="#"){let value="";while(i<source.length&&source[i]!=="\\n")value+=source[i++];push("comment",value,at,l);continue;}
+      if(c==="/"&&source[i+1]==="/"){let value="";while(i<source.length&&source[i]!=="\\n")value+=source[i++];push("comment",value,at,l);continue;}
+      if(c==='"'||c==="'"){const q=c;i++;let value="";while(i<source.length&&source[i]!==q){if(source[i]==="\\\\"){i++;const e=source[i];value+=e==="n"?"\\n":e==="t"?"\\t":e||"";i++;}else{if(source[i]==="\\n")line++;value+=source[i++];}}if(source[i]!==q)throw Object.assign(new Error("Line "+l+": missing closing quote"),{at});i++;push("string",value,at,l);continue;}
+      if(c==="#"&&/^#[0-9a-f]{3,4}(?:[0-9a-f]{2}){0,2}(?![\\w-])/i.test(source.slice(i))){const m=source.slice(i).match(/^#[0-9a-fA-F]{3,4}(?:[0-9a-fA-F]{2}){0,2}/)[0];i+=m.length;push("color",m,at,l);continue;}
+      const number=source.slice(i).match(/^-?(?:\\d+\\.?\\d*|\\.\\d+)(?:px|rem|em|vh|vw|%)?/i);if(number){i+=number[0].length;push("number",number[0],at,l);continue;}
+      const word=source.slice(i).match(/^[A-Za-z_][\\w-]*/);if(word){i+=word[0].length;push("word",word[0],at,l);continue;}
       if("{};,:".includes(c)){i++;push("punct",c,at,l);continue;}
       throw Object.assign(new Error('Line '+l+': unexpected character "'+c+'"'),{at});
     }
