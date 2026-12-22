@@ -76,14 +76,14 @@
       return d;
     }
     function walk(nodes,selector){for(const n of nodes){if(n.type==="rule"){if(n.name==="variable")continue;globalRules.push(n);}else if(n.name==="selector"){const d=declarations(n.body);const base={},pseudo={};for(const[k,v]of Object.entries(d)){if(k.startsWith("&")){const [s,prop]=k.slice(1).split("|");(pseudo[s]??={})[prop]=v;}else base[k]=v;}rules.push({selector:n.target||"body",declarations:base,pseudo});}else if(n.name==="class"){classes[n.target]=declarations(n.body);}else if(state[n.name]&&selector){const d=declarations([n]);rules.push({selector:selector+n.target,declarations:d,pseudo:{}});}else if(["mobile","tablet","desktop","screen"].includes(n.name)){const d=declarations(n.body);const min=n.name==="mobile"?0:n.name==="tablet"?600: n.name==="desktop"?900:Number(n.target)||0;const max=n.name==="mobile"?599:n.name==="tablet"?899:99999;rules.push({media:"(min-width:"+min+"px) and (max-width:"+max+"px)",selector:"body",declarations:d,pseudo:{}});}else if(n.name==="platform"||n.name==="accessibility"){rules.push({selector:"body",declarations:declarations(n.body||[]),pseudo:{}});}}}
-    walk(ast,null);return{rules,vars,classes,globalRules};
+    walk(ast,null);return{rules,vars,classes,globalRules,body:declarations(globalRules)};
   }
   function apply(doc,source){
     const ast=parse(lex(source)),compiled=compile(ast),style=doc.getElementById("spark-spc-styles")||doc.createElement("style");style.id="spark-spc-styles";
     let css="";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
     Object.entries(compiled.vars).forEach(([k,v])=>css+=":root{--"+k+":"+v+";}");
     compiled.rules.forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
-    if(!compiled.rules.length){const d=decl(declarationsForGlobal(compiled.globalRules));if(d)css+="body{"+d+"}";}
+    const body=decl(compiled.body);if(body)css+="body{"+body+"}";
     style.textContent=css;if(!style.isConnected)doc.head.append(style);return{ast,css};
   }
   function declarationsForGlobal(nodes){const ast=compile(nodes);const d={};for(const r of ast.rules)Object.assign(d,r.declarations);return d;}
