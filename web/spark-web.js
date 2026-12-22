@@ -108,7 +108,7 @@
     if(!projectFiles.includes(file))projectFiles.push(file);
     renderProjectFiles();
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
-    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=file.sparkPath?file.sparkPath.split("/").slice(0,-1).join("/"):"";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(frame.contentDocument,content);SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
@@ -153,7 +153,7 @@
   document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
   $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFolderInput").addEventListener("change",async event=>{
-    projectFiles=Array.from(event.target.files||[]);projectContents.clear();spcSource="";
+    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";
     for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
     if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>file.name.replace(/\.[^.]+$/,"").toLowerCase()===main.name.replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
