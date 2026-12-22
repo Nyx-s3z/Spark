@@ -29,7 +29,7 @@
   function paint(){setTimeout(numberLines);
     const source=readSource(),offset=caretOffset();
     if(currentKind==="spc"&&currentSupported){try{const tokens=SparkSPC.lex(source);code.innerHTML=tokens.filter(t=>t.type!=="eof").map(t=>{const cls=t.type==="word"?"spc-command":t.type==="string"?"spc-value":t.type==="color"?"spc-color":t.type==="number"?"spc-number":t.type==="comment"?"spc-comment":t.type==="punct"?"spc-punct":"";return cls?'<span class="'+cls+'">'+escapeHTML(t.value)+'</span>':escapeHTML(t.value);}).join("");}catch(error){code.textContent=source;}restoreCaret(offset);return;}
-    const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\\b\\d+(?:\\.\\d+)?\\b|\\b[A-Za-z_]\\w*\\b|==|!=|<=|>=|[{}()[\\],;=+*/%<>!-])/g);
+    const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\\d+(?:\\.\\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\\],;=+*/%<>!-])$/.test(part)?"op":"");return kind?'<span class="'+kind+'">'+escapeHTML(part)+'</span>':escapeHTML(part);}).join("");
     restoreCaret(offset);
   }
