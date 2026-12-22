@@ -126,19 +126,111 @@
     else log("[The selected folder is empty.]");
   });
 
-  function exportWebsite(){
-    const source=readSource();
-    if(!currentSupported||currentKind!=="spk"){log("[Export is available for .spk programs.]");return;}
-    const spcCss=frame.contentDocument?.getElementById("spark-spc-styles")?.textContent||"";
+  function getProjectSources(){
+    const base=currentName.replace(/\.[^.]+$/,"").toLowerCase();
+    let spk=currentKind==="spk"?readSource():"";
+    let spc=currentKind==="spc"?readSource():spcSource;
+    for(const file of projectFiles){
+      const ext=file.name.split(".").pop().toLowerCase();
+      const stem=file.name.replace(/\.[^.]+$/,"").toLowerCase();
+      if(stem!==base)continue;
+      if(ext==="spk"&&!spk)spk=projectContents.get(file)||"";
+      if(ext==="spc"&&!spc)spc=projectContents.get(file)||"";
+    }
+    return {spk,spc};
+  }
+  function compileSPCCSS(source){
+    if(!source)return "";
+    const doc=document.implementation.createHTMLDocument("SPC export");
+    const result=SparkSPC.apply(doc,source);
+    return result.css||"";
+  }
+  function buildWebsiteHTML(source,spcCss){
     const coreCode=decodeURIComponent(Array.from(atob(EMBEDDED_SPARK_CORE),c=>"%"+c.charCodeAt(0).toString(16).padStart(2,"0")).join(""));
-    const runtime='(function(){const source=__SPARK_SOURCE__;const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);last=box;}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>console.log(value),ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>false};SparkCore.execute(source,host).then(result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);console.error(error);});})();';
+    const runtime='(function(){const source=__SPARK_SOURCE__;const root=document.body;let stack=[root],last=null,engine=null;document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";function draw({what,value,id,url,action,property}){if(what==="page"){document.title=value;root.replaceChildren();stack=[root];last=null;return;}if(what==="title"||what==="window"){document.title=value;return;}if(what==="background"){root.style.background=value;return;}if(what==="container"){if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:10px";stack[stack.length-1].append(box);stack.push(box);}else if(stack.length>1)stack.pop();return;}if(what==="style"){if(last){last.style.setProperty(property,value);if(property==="text-align"&&/^(BUTTON|IMG|INPUT)$/.test(last.tagName)){last.style.display="block";last.style.marginLeft=value==="left"?"0":"auto";last.style.marginRight=value==="right"?"0":"auto";}}return;}let el;if(what==="heading")el=document.createElement("h1");else if(what==="text")el=document.createElement("p");else if(what==="button")el=document.createElement("button");else if(what==="image"){el=document.createElement("img");el.src=value;el.alt="";}else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;}else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}else return;if(!["image","link","input"].includes(what))el.textContent=value;if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#2563eb;color:white;cursor:pointer";}if(id!==undefined)el.dataset.sparkId=String(id);stack[stack.length-1].append(el);last=el;}const host={print:value=>console.log(value),ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),draw,ai:async prompt=>{const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},shouldStop:()=>false};SparkCore.execute(source,host).then(result=>{engine=result;document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});}).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);console.error(error);});})();';
     const boot=askBox.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source));
     const safeCore=coreCode.split("</script").join("<\\/script");
     const safeBoot=boot.split("</script").join("<\\/script");
-    const bundle='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
-    const blob=new Blob([bundle],{type:"text/html;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
-    a.href=url;a.download=(currentName.endsWith(".spk")?currentName.slice(0,-4):currentName)+".html";a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
-    log("[Exported standalone website: "+a.download+"]");
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
+  }
+  function downloadBlob(blob,name){
+    const url=URL.createObjectURL(blob),a=document.createElement("a");
+    a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  }
+  function crc32(bytes){
+    let crc=-1;
+    for(const byte of bytes){crc^=byte;for(let k=0;k<8;k++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+    return (crc^-1)>>>0;
+  }
+  function makeZip(files){
+    const enc=new TextEncoder(),local=[],central=[];let offset=0;
+    const u16=n=>[n&255,(n>>>8)&255],u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+    for(const file of files){
+      const name=enc.encode(file.name),data=file.bytes instanceof Uint8Array?file.bytes:new Uint8Array(file.bytes),crc=crc32(data);
+      const header=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...name]);
+      local.push(header,data);
+      const dir=new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...name]);
+      central.push(dir);offset+=header.length+data.length;
+    }
+    const centralSize=central.reduce((n,x)=>n+x.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
+    return new Blob([...local,...central,end],{type:"application/zip"});
+  }
+  function projectExportName(){return currentName.replace(/\.[^.]+$/,"")||"spark-project";}
+  async function collectProjectFiles(spk,spc,html,css){
+    const files=[],seen=new Set(),base=projectExportName();
+    for(const file of projectFiles){
+      const path=file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name;
+      if(!path||seen.has(path))continue;seen.add(path);
+      files.push({name:path,bytes:new Uint8Array(await file.arrayBuffer())});
+    }
+    if(currentKind==="spk"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spk)});
+    if(currentKind==="spc"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spc)});
+    if(spc&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spc"))files.push({name:base+".spc",bytes:new TextEncoder().encode(spc)});
+    if(spk&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spk"))files.push({name:base+".spk",bytes:new TextEncoder().encode(spk)});
+    files.push({name:"index.html",bytes:new TextEncoder().encode(html)});
+    files.push({name:"styles.css",bytes:new TextEncoder().encode(css)});
+    return files;
+  }
+  async function exportChoice(choice){
+    const {spk,spc}=getProjectSources(),base=projectExportName();
+    if(choice==="html"){
+      if(!spk){log("[Open a .spk file to export HTML.]");return;}
+      const css=compileSPCCSS(spc),html=buildWebsiteHTML(spk,css);
+      downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),base+".html");
+      log("[Exported "+base+".html]");return;
+    }
+    if(choice==="css"){
+      if(!spc){log("[Open a .spc file or a project containing one to export CSS.]");return;}
+      const css=compileSPCCSS(spc);
+      downloadBlob(new Blob([css],{type:"text/css;charset=utf-8"}),base+".css");
+      log("[Exported "+base+".css]");return;
+    }
+    if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
+    const css=compileSPCCSS(spc),html=buildWebsiteHTML(spk,css),files=await collectProjectFiles(spk,spc,html,css);
+    if(choice==="folder"&&window.showDirectoryPicker){
+      try{
+        const root=await window.showDirectoryPicker({mode:"readwrite"});
+        for(const file of files){
+          const parts=file.name.split("/");let dir=root;
+          for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});
+          const handle=await dir.getFileHandle(parts[parts.length-1],{create:true}),w=await handle.createWritable();
+          await w.write(file.bytes);await w.close();
+        }
+        log("[Exported project folder with "+files.length+" files.]");return;
+      }catch(error){if(error.name==="AbortError"){log("[Folder export cancelled.]");return;}log("[Folder export unavailable; downloading a ZIP instead.]");}
+    }
+    downloadBlob(makeZip(files),base+".zip");
+    log("[Exported project ZIP with "+files.length+" files.]");
+  }
+  function openExportModal(){
+    const modal=$("exportModal"),{spk,spc}=getProjectSources();
+    $("exportHtml").disabled=!spk;$("exportCss").disabled=!spc;
+    $("exportZip").disabled=!(spk&&spc);$("exportFolder").disabled=!(spk&&spc);
+    modal.hidden=false;document.body.classList.add("export-open");
+    $("closeExport").focus();
+  }
+  function closeExportModal(){
+    $("exportModal").hidden=true;document.body.classList.remove("export-open");
   }
   function saveFile(){if(!currentSupported){log("[Cannot save an unsupported file in Spark.]");return;}const blob=new Blob([readSource()],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=/\.(spk|spc)$/i.test(currentName)?currentName:currentName+".spk";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);dirty=false;updateName();log("[Downloaded "+a.download+"]");}
   async function terminalCommand(value){
@@ -171,7 +263,7 @@
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
     else terminalCommand(value);
   });
-  $("export").onclick=exportWebsite;$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
+  $("export").onclick=openExportModal;$("closeExport").onclick=closeExportModal;$("exportModal").addEventListener("click",event=>{if(event.target===$("exportModal"))closeExportModal();});document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("exportModal").hidden)closeExportModal();});$("exportHtml").onclick=()=>{closeExportModal();exportChoice("html");};$("exportCss").onclick=()=>{closeExportModal();exportChoice("css");};$("exportZip").onclick=()=>{closeExportModal();exportChoice("zip");};$("exportFolder").onclick=()=>{closeExportModal();exportChoice("folder");};$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
   
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
