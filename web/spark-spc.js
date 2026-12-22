@@ -61,7 +61,7 @@
         if(n.name==="theme"){if(value==="dark"){d.color="#f8fafc";d.background="#171421";}else if(value==="light"){d.color="#20202a";d.background="#ffffff";}continue;}
         if(n.name==="background-image"&&!/^url\(/i.test(value))value='url("'+value.replace(/"/g,"%22")+'")';
         if(n.name==="radius"||n.name==="border-width"||n.name==="font-size"||n.name==="top"||n.name==="bottom"||n.name==="left"||n.name==="right"||n.name==="width"||n.name==="height"||n.name==="min-width"||n.name==="max-width"||n.name==="min-height"||n.name==="max-height"||n.name==="margin"||n.name==="padding"||n.name==="gap"||n.name==="letter-spacing"||n.name==="word-spacing"||n.name==="transition-speed"||n.name==="animation-delay"){if(/^[-\d.]+$/.test(value))value+="px";}
-        if(["color","background","border-color","outline"].includes(n.name)&&!/^#[0-9a-f]{3,8}$/i.test(value))throw new Error("Line "+n.line+": "+n.name+" requires a hexadecimal color.");
+        if(["color","background","border-color","outline","terminal-color","terminal-background","terminal-error-color","terminal-success-color","window-background"].includes(n.name)&&!/^#[0-9a-f]{3,8}$/i.test(value))throw new Error("Line "+n.line+": "+n.name+" requires a hexadecimal color.");
         if(n.name==="brightness"||n.name==="saturation"||n.name==="contrast"||n.name==="grayscale")value=n.name+"("+value+")";
         if(n.name==="rotate")value="rotate("+value+( /deg$/.test(value)?"":"deg")+")";
         if(n.name==="scale")value="scale("+value+")";
@@ -77,14 +77,18 @@
       }else if(n.type==="block"&&state[n.name]){const nested=declarations(n.body);Object.entries(nested).forEach(([k,v])=>d["&"+state[n.name]+"|"+k]=v);}}
       return d;
     }
-    function walk(nodes,selector){for(const n of nodes){if(n.type==="rule"){if(n.name==="variable")continue;globalRules.push(n);}else if(n.name==="selector"){const d=declarations(n.body);const base={},pseudo={};for(const[k,v]of Object.entries(d)){if(k.startsWith("&")){const [s,prop]=k.slice(1).split("|");(pseudo[s]??={})[prop]=v;}else base[k]=v;}rules.push({selector:n.target||"body",declarations:base,pseudo});}else if(n.name==="class"){classes[n.target]=declarations(n.body);}else if(state[n.name]&&selector){const d=declarations([n]);rules.push({selector:selector+n.target,declarations:d,pseudo:{}});}else if(["mobile","tablet","desktop","screen"].includes(n.name)){const d=declarations(n.body);const min=n.name==="mobile"?0:n.name==="tablet"?600: n.name==="desktop"?900:Number(n.target)||0;const max=n.name==="mobile"?599:n.name==="tablet"?899:99999;rules.push({media:"(min-width:"+min+"px) and (max-width:"+max+"px)",selector:"body",declarations:d,pseudo:{}});}else if(n.name==="platform"||n.name==="accessibility"){rules.push({selector:"body",declarations:declarations(n.body||[]),pseudo:{}});}}}
+    function walk(nodes,selector){for(const n of nodes){if(n.type==="rule"){if(n.name==="variable")continue;globalRules.push(n);}else if(n.name==="selector"){const d=declarations(n.body);const base={},pseudo={};for(const[k,v]of Object.entries(d)){if(k.startsWith("&")){const [s,prop]=k.slice(1).split("|");(pseudo[s]??={})[prop]=v;}else base[k]=v;}rules.push({selector:n.target||"body",declarations:base,pseudo});}else if(n.name==="class"){classes[n.target]=declarations(n.body);}
+      else if(n.name==="apply"){const name=n.values[0]?.value;if(classes[name])rules.push({selector:"."+name,declarations:classes[name],pseudo:{}});}
+      else if(n.type==="rule"&&n.name.startsWith("terminal-")){const target={"terminal-background":"#terminal","terminal-color":"#terminal","terminal-font":"#terminal","terminal-size":"#terminal","terminal-cursor":"#command","terminal-selection":"#terminal","terminal-scrollbar":"#terminal","terminal-error-color":"#terminal","terminal-success-color":"#terminal","terminal-prompt":"#ps"}[n.name]||"#terminal";rules.push({selector:target,declarations:declarations([n]),pseudo:{},studioOnly:true});}
+      else if(n.type==="rule"&&n.name.startsWith("window-")){rules.push({selector:"#preview",declarations:declarations([n]),pseudo:{},studioOnly:true});}
+      else if(state[n.name]&&selector){const d=declarations([n]);rules.push({selector:selector+n.target,declarations:d,pseudo:{}});}else if(["mobile","tablet","desktop","screen"].includes(n.name)){const d=declarations(n.body);const min=n.name==="mobile"?0:n.name==="tablet"?600: n.name==="desktop"?900:Number(n.target)||0;const max=n.name==="mobile"?599:n.name==="tablet"?899:99999;rules.push({media:"(min-width:"+min+"px) and (max-width:"+max+"px)",selector:"body",declarations:d,pseudo:{}});}else if(n.name==="platform"||n.name==="accessibility"){rules.push({selector:"body",declarations:declarations(n.body||[]),pseudo:{}});}}}
     walk(ast,null);return{rules,vars,classes,globalRules,body:declarations(globalRules)};
   }
   function apply(doc,source){
     const ast=parse(lex(source)),compiled=compile(ast),style=doc.getElementById("spark-spc-styles")||doc.createElement("style");style.id="spark-spc-styles";
     let css="";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
     Object.entries(compiled.vars).forEach(([k,v])=>css+=":root{--"+k+":"+v+";}");
-    compiled.rules.forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
+    compiled.rules.filter(r=>doc===global.document?r.studioOnly:!r.studioOnly).forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
     const body=decl(compiled.body);if(body)css+="body{"+body+"}";
     style.textContent=css;if(!style.isConnected)doc.head.append(style);return{ast,css};
   }
