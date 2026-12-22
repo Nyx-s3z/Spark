@@ -76,8 +76,8 @@ button "Click me" {
     <div class="grid gap-2.5 mt-5">
       <button id="exportHtml" class="export-choice" type="button"><span class="export-icon">🌐</span><span><strong>Export SPK as HTML</strong><small>Generate a standalone, ready-to-host website.</small></span></button>
       <button id="exportCss" class="export-choice" type="button"><span class="export-icon">🎨</span><span><strong>Export SPC as CSS</strong><small>Compile your customization file into a stylesheet.</small></span></button>
-      <button id="exportZip" class="export-choice" type="button"><span class="export-icon">📦</span><span><strong>Export both as ZIP</strong><small>Includes .spk, .spc, .js files, assets, folders, index.html, and styles.css. JavaScript is included as source, not executed yet.</small></span></button>
-      <button id="exportFolder" class="export-choice" type="button"><span class="export-icon">📁</span><span><strong>Export both as a folder</strong><small>Preserves project folders and includes .spk, .spc, .js files, assets, index.html, and styles.css. JavaScript is included as source, not executed yet.</small></span></button>
+      <button id="exportZip" class="export-choice" type="button"><span class="export-icon">📦</span><span><strong>Export both as ZIP</strong><small>Includes .spk, .spc, .js and .mjs files, assets, folders, index.html, and styles.css. JavaScript runs after Spark renders the page; source files are preserved too. .cjs is source-only.</small></span></button>
+      <button id="exportFolder" class="export-choice" type="button"><span class="export-icon">📁</span><span><strong>Export both as a folder</strong><small>Preserves project folders and includes .spk, .spc, .js and .mjs files, assets, index.html, and styles.css. JavaScript runs after Spark renders the page; source files are preserved too. .cjs is source-only.</small></span></button>
     </div>
     <p class="text-[10px] text-[#817a9e] mt-4">Options become available when the required file is open or included in the project.</p>
   </section>
