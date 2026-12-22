@@ -1,27 +1,45 @@
 # main.spc
-# Appearance
-theme "dark"
-background "#171421"
-color "#ffffff"
+# Global page appearance: all colors use hex values.
+theme "light"
+background "#f5f3ff"
+color "#252033"
 font "Nunito"
+background-image "https://example.com/background.png"
 
-# Select a component and customize it
+# Reusable style class.
+class "primary" {
+  background "#c4a1ff"
+  color "#ffffff"
+  radius 12
+  padding 12
+}
+
 selector "heading" {
   font-size 32
   font-weight "bold"
   text-align "center"
+  fade-in
 }
 
 selector "button" {
-  background "#8b5cf6"
-  color "#ffffff"
-  radius 12
-  padding 12
+  apply "primary"
+  transition "all .2s ease"
+  cursor "pointer"
   hover {
-    background "#a78bfa"
-    scale 1.05
+    background "#d7b8ff"
+    scale 1.03
+  }
+  focus {
+    outline "#9b7bd6"
   }
 }
 
-# Background images use a URL
-# background-image "https://example.com/background.png"
+mobile {
+  width 100%
+}
+
+# Studio terminal appearance.
+terminal-background "#171421"
+terminal-color "#ffffff"
+terminal-font "Nunito"
+terminal-size 14
