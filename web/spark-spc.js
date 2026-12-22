@@ -1,7 +1,7 @@
 // Spark Customization language: tokenizer, parser, validator, and DOM style applicator.
 (function(global){
   const properties={
-    background:"background", "background-image":"background-image",color:"color",opacity:"opacity",border:"border", "border-color":"border-color","border-width":"border-width",radius:"border-radius",shadow:"box-shadow",blur:"backdrop-filter",visibility:"visibility",display:"display",overflow:"overflow",
+    background:"background", "background-image":"background-image",color:"color",opacity:"opacity",border:"border", "responsive-width":"width","responsive-height":"height", "border-color":"border-color","border-width":"border-width",radius:"border-radius",shadow:"box-shadow",blur:"backdrop-filter",visibility:"visibility",display:"display",overflow:"overflow",
     font:"font-family","font-size":"font-size","font-weight":"font-weight","font-style":"font-style","text-align":"text-align","text-decoration":"text-decoration","text-transform":"text-transform","letter-spacing":"letter-spacing","line-height":"line-height","text-shadow":"text-shadow","word-spacing":"word-spacing","text-overflow":"text-overflow","text-wrap":"text-wrap",
     position:"position",top:"top",bottom:"bottom",left:"left",right:"right",width:"width",height:"height","min-width":"min-width","max-width":"max-width","min-height":"min-height","max-height":"max-height",margin:"margin",padding:"padding",align:"align-items",justify:"justify-content",direction:"flex-direction",gap:"gap","z-index":"z-index",
     transition:"transition","transition-speed":"transition-duration",cursor:"cursor",transform:"transform",rotate:"rotate",scale:"scale",outline:"outline",filter:"filter",brightness:"filter",saturation:"filter",contrast:"filter",grayscale:"filter",
@@ -92,7 +92,7 @@
           if(n.name==="selector"){
             const d=declarations(n.body),base={},pseudo={};
             for(const[k,v]of Object.entries(d)){if(k.startsWith("&")){const [s,prop]=k.slice(1).split("|");(pseudo[s]??={})[prop]=v;}else base[k]=v;}
-            rules.push({selector:n.target||"body",declarations:base,pseudo});
+            const aliases={heading:"h1",text:"p",image:"img"};rules.push({selector:aliases[n.target]||n.target||"body",declarations:base,pseudo});
           }else if(n.name==="class")classes[n.target]=declarations(n.body);
           else if(state[n.name]&&selector)rules.push({selector:selector+state[n.name],declarations:declarations(n.body),pseudo:{}});
           else if(["mobile","tablet","desktop","screen"].includes(n.name)){
@@ -106,7 +106,7 @@
   }
   function apply(doc,source){
     const ast=parse(lex(source)),compiled=compile(ast),style=doc.getElementById("spark-spc-styles")||doc.createElement("style");style.id="spark-spc-styles";
-    let css="";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
+    let css="@keyframes fade-in{from{opacity:0}to{opacity:1}}@keyframes fade-out{from{opacity:1}to{opacity:0}}@keyframes slide-in{from{transform:translateX(-12px);opacity:0}to{transform:translateX(0);opacity:1}}@keyframes slide-out{from{transform:translateX(0);opacity:1}to{transform:translateX(12px);opacity:0}}@keyframes bounce{50%{transform:translateY(-8px)}}@keyframes pulse{50%{opacity:.55}}@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}@keyframes spin{to{transform:rotate(360deg)}}";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
     Object.entries(compiled.vars).forEach(([k,v])=>css+=":root{--"+k+":"+v+";}");
     compiled.rules.filter(r=>doc===global.document?r.studioOnly:!r.studioOnly).forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
     const body=decl(compiled.body);if(body&&doc!==global.document)css+="body{"+body+"}";
