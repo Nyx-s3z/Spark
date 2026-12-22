@@ -199,15 +199,39 @@
     ['text', 'Adds a normal paragraph of text.', 'text "press the button"'],
     ['button', 'Creates a button that runs its block when clicked.', 'button "click me" {\n  print "clicked"\n}']
   ];
+  const spcDocs = [
+    ["SPC overview","SPC files customize presentation. Keep logic in .spk and appearance in .spc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
+    ["background / background-image / color","Set backgrounds, URL-backed images, and text colors. Colors must be hexadecimal.","background \"#171421\"\nbackground-image \"https://example.com/wallpaper.png\"\ncolor \"#ffffff\""],
+    ["theme / opacity","Choose a light or dark base theme and set transparency.","theme \"dark\"\nopacity 0.9"],
+    ["border / border-color / border-width / radius / shadow / blur","Control borders, corner rounding, shadows, and blur.","border 1\nborder-color \"#c4a1ff\"\nradius 12\nshadow \"soft\""],
+    ["visibility / display / overflow","Control visibility, display mode, and overflow behavior.","visibility \"visible\"\ndisplay \"flex\"\noverflow \"auto\""],
+    ["font / font-size / font-weight / font-style","Control font family, size, weight, and style.","font \"Nunito\"\nfont-size 18\nfont-weight \"bold\""],
+    ["text-align / text-decoration / text-transform / letter-spacing / line-height / text-shadow / word-spacing / text-overflow / text-wrap","Control text layout and appearance.","text-align \"center\"\ntext-transform \"uppercase\"\nline-height 1.5"],
+    ["position / top / bottom / left / right / width / height / min-width / max-width / min-height / max-height","Control positioning and dimensions.","position \"relative\"\nwidth 100%\nmax-width 900"],
+    ["margin / padding / align / justify / direction / gap / z-index","Control spacing, alignment, layout direction, and layers.","direction \"row\"\nalign \"center\"\njustify \"space-between\"\ngap 12"],
+    ["button-style / input-style / container-style / card-style / panel-style / menu-style / dropdown-style","Apply named presets to common UI components.","selector \"button\" { button-style \"primary\" }"],
+    ["checkbox-style / slider-style / tooltip-style / modal-style / scrollbar-style / icon-style / image-style","Customize common controls and visual components.","selector \"img\" { image-style \"rounded\" }"],
+    ["hover / active / focus / disabled / selected / checked","Set interactive state styles inside a selector block.","selector \"button\" { hover { background \"#d7b8ff\" } }"],
+    ["transition / transition-speed / cursor / transform / rotate / scale","Control interaction transitions and transformations.","selector \"button\" { transition \"all .2s ease\"\nscale 1.03\ncursor \"pointer\" }"],
+    ["animation / animation-speed / animation-delay / fade-in / fade-out / slide-in / slide-out / bounce / pulse / shake / spin / glow","Add motion and visual effects.","selector \"heading\" { fade-in\nanimation-speed \".6s\" }"],
+    ["outline / filter / brightness / saturation / contrast / grayscale","Control outlines and image or element filters.","selector \"img\" { grayscale 0 }"],
+    ["screen / mobile / tablet / desktop / orientation / breakpoint / hide-on / show-on / responsive-width / responsive-height","Create responsive presentation rules.","mobile { width 100% }\ndesktop { max-width 1100 }"],
+    ["window-background / window-border / window-radius / window-shadow / window-size / window-position / titlebar / sidebar / toolbar / navigation","Customize app-like window regions and layout.","window-background \"#171421\"\nwindow-radius 16"],
+    ["terminal-background / terminal-color / terminal-font / terminal-size / terminal-cursor / terminal-prompt / terminal-selection / terminal-scrollbar / terminal-error-color / terminal-success-color","Customize terminal appearance and status colors.","terminal-background \"#100e1c\"\nterminal-color \"#ffffff\"\nterminal-success-color \"#b8e6c1\""],
+    ["selector","Select an element or component for styling.","selector \"button\" { background \"#c4a1ff\" }"],
+    ["class / apply / inherit","Define and reuse named style groups or inherit component styling.","class \"primary\" { color \"#ffffff\" }\napply \"primary\""],
+    ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import SPC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.spc\""]
+  ];
+  let helpMode="spk";
   const docKinds = {'print':'output','ask':'output','let / var':'vars','if / else':'flow','is / !is':'flow','and / or / not':'flow','repeat':'flow','while':'flow','func / return':'func','window':'elements','page':'elements','title':'elements','heading':'elements','text':'elements','image':'elements','link':'elements','input':'elements','container':'elements','button':'elements','on click':'behavior','background':'styling','style':'styling','color':'styling','size':'styling','font':'styling','align':'styling','round':'styling'};
   function showDocs(){
-    const wanted=$("search").value.trim().toLowerCase();
-    const found=docs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
-    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(docKinds[name]||"")+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches. Try a command name like <b>print</b>, <b>repeat</b>, or <b>button</b>.</p>';
+    const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="spc"?spcDocs:docs;
+    const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+escapeHTML(example)+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
-  function openHelp(){ $("help").hidden=false;$("search").value="";showDocs();$("search").focus(); }
-
-  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
+  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> flow</span><span><b class=func>Orange</b> functions</span><span><b class=elements>Green</b> elements</span><span><b class=behavior>Pink</b> behavior</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
+  function openHelp(){ $("help").hidden=false;setHelpMode(helpMode);$("search").value="";showDocs();$("search").focus(); }
+  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
   code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
