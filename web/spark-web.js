@@ -96,7 +96,7 @@
     }catch(error){if(thisRun!==runVersion)return;log("Error: "+error.message);if(error.at!==undefined)log("Line "+(readSource().slice(0,error.at).split("\n").length));}
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
-  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
+  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}\n  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
@@ -168,7 +168,7 @@
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
     else terminalCommand(value);
   });
-  $("export").onclick=exportWebsite;$("new").onclick=newFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
+  $("export").onclick=exportWebsite;$("new").onclick=newFile;$("newSpc").onclick=newSpcFile;$("open").onclick=openFile;$("save").onclick=saveFile;$("run").onclick=()=>run();$("stop").onclick=()=>{stop();log("[Stopped]");};
   
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
