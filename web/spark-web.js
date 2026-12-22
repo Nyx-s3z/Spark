@@ -202,21 +202,21 @@
     syncActiveFile();
     const file=createVirtualProjectFile(uniqueProjectPath("untitled.spk"),"");
     stop();clearPreview();loadProjectFile(file);
-    hist.textContent="New Spark file.\\n";
+    hist.textContent="New Spark file.\n";
   }
   function newSpcFile(){
     syncActiveFile();
-    const source="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";
+    const source="# Spark Customization\ntheme \"light\"\nbackground \"#ffffff\"\ncolor \"#222222\"\nfont \"Nunito\"\n";
     const file=createVirtualProjectFile(uniqueProjectPath("untitled.spc"),source);
     stop();loadProjectFile(file);
-    hist.textContent="New SPC customization file.\\n";
+    hist.textContent="New SPC customization file.\n";
   }
   function newJsFile(){
     syncActiveFile();
-    const source="// JavaScript for your Spark website\\nSpark.onReady(() => {\\n  // Your code runs after the Spark page is rendered.\\n});\\n";
+    const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";
     const file=createVirtualProjectFile(uniqueProjectPath("untitled.js"),source,"text/javascript");
     stop();loadProjectFile(file);
-    hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\\n";
+    hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";
   }
   async function loadProjectFile(file){
     if(!file)return;
@@ -228,7 +228,7 @@
     currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
-    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
+    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\n";
   }
   function openFile(){projectDirectoryHandle=null;$("openFile").click();} 
   function openFileModal(){$("fileModal").hidden=false;document.body.classList.add("export-open");$("closeFileModal").focus();}
@@ -277,7 +277,7 @@
       if(projectFiles.some(existing=>projectPath(existing)===path))continue;
       Object.defineProperty(file,"sparkPath",{value:path,configurable:true});
       projectFiles.push(file);added++;
-      if(/\\.(spk|spc|js|mjs|json|css|html|txt)$/i.test(file.name))projectContents.set(file,await file.text());
+      if(/\.(spk|spc|js|mjs|json|css|html|txt)$/i.test(file.name))projectContents.set(file,await file.text());
     }
     renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Added "+added+" file(s) to the project.]");
   }
