@@ -164,22 +164,73 @@
     try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts(),modules=await getProjectModules();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=await buildWebsiteHTML(spk,css,scripts,modules);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
     catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
-  function updateName(){$("filename").textContent=currentName+(dirty?" •":"");const state=$("saveState");if(state)state.textContent=dirty?"Unsaved changes":projectDirectoryHandle?("Saved to "+projectDirectoryHandle.name):"Not saved";}
-  function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";activeFile=null;currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
-  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
-  function newJsFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";currentSupported=true;currentKind="js";currentName="untitled.js";spcSource="";code.contentEditable="true";code.textContent=source;const virtualFile=new File([source],currentName,{type:"text/javascript"});Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});projectFiles.push(virtualFile);activeFile=virtualFile;projectContents.set(virtualFile,source);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";}
+  function createVirtualProjectFile(path,source,type="text/plain"){
+    const clean=cleanProjectPath(path),name=clean.split("/").pop();
+    const file=new File([source],name,{type});
+    Object.defineProperty(file,"sparkPath",{value:clean,configurable:true});
+    projectFiles.push(file);projectContents.set(file,source);
+    return file;
+  }
+  function uniqueProjectPath(name){
+    const clean=cleanProjectPath(name);
+    const requested=activeFolder&&!clean.includes("/")?activeFolder+"/"+clean:clean;
+    if(!projectFiles.some(file=>projectPath(file)===requested))return requested;
+    const slash=requested.lastIndexOf("/"),directory=slash>=0?requested.slice(0,slash+1):"",filename=requested.slice(slash+1);
+    const dot=filename.lastIndexOf("."),stem=dot>0?filename.slice(0,dot):filename,extension=dot>0?filename.slice(dot):"";
+    let suffix=2,candidate;
+    do{candidate=directory+stem+"-"+suffix++ +extension;}while(projectFiles.some(file=>projectPath(file)===candidate));
+    return candidate;
+  }
+  function syncActiveFile(){
+    if(!currentSupported)return null;
+    const source=readSource();
+    if(!activeFile){
+      const path=uniqueProjectPath(currentName);
+      activeFile=createVirtualProjectFile(path,source);
+      renderProjectFiles();
+    }else if(!projectFiles.includes(activeFile))projectFiles.push(activeFile);
+    projectContents.set(activeFile,source);
+    if(currentKind==="spc")spcSource=source;
+    return activeFile;
+  }
+  function updateName(){
+    $("filename").textContent=currentName+(dirty?" •":"");
+    const state=$("saveState");
+    if(state)state.textContent=dirty?"In memory · edited":projectDirectoryHandle?("Saved to "+projectDirectoryHandle.name):"In memory · not saved to disk";
+  }
+  function newFile(){
+    syncActiveFile();
+    const file=createVirtualProjectFile(uniqueProjectPath("untitled.spk"),"");
+    stop();clearPreview();loadProjectFile(file);
+    hist.textContent="New Spark file.\n";
+  }
+  function newSpcFile(){
+    syncActiveFile();
+    const source="# Spark Customization\ntheme \"light\"\nbackground \"#ffffff\"\ncolor \"#222222\"\nfont \"Nunito\"\n";
+    const file=createVirtualProjectFile(uniqueProjectPath("untitled.spc"),source);
+    stop();loadProjectFile(file);
+    hist.textContent="New SPC customization file.\n";
+  }
+  function newJsFile(){
+    syncActiveFile();
+    const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";
+    const file=createVirtualProjectFile(uniqueProjectPath("untitled.js"),source,"text/javascript");
+    stop();loadProjectFile(file);
+    hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";
+  }
   async function loadProjectFile(file){
     if(!file)return;
-    if(dirty&&!confirm("Discard unsaved changes?"))return;
+    if(file===activeFile){syncActiveFile();return;}
+    syncActiveFile();
     if(!projectFiles.includes(file))projectFiles.push(file);
     renderProjectFiles();
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
     currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
-    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
+    updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\n";
   }
-  function openFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;projectDirectoryHandle=null;$("openFile").click();} 
+  function openFile(){projectDirectoryHandle=null;$("openFile").click();} 
   function openFileModal(){$("fileModal").hidden=false;document.body.classList.add("export-open");$("closeFileModal").focus();}
   function closeFileModal(){$("fileModal").hidden=true;document.body.classList.remove("export-open");}
   $("openNew").onclick=openFileModal;$("closeFileModal").onclick=closeFileModal;
@@ -187,7 +238,7 @@
   $("newSpkChoice").onclick=()=>{closeFileModal();newFile();};
   $("newSpcChoice").onclick=()=>{closeFileModal();newSpcFile();};
   $("newJsChoice").onclick=()=>{closeFileModal();newJsFile();};
-  $("openFolderChoice").onclick=()=>{closeFileModal();if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
+  $("openFolderChoice").onclick=()=>{closeFileModal();$("openFolderInput").click();};
   $("openFileChoice").onclick=()=>{closeFileModal();openFile();};
 
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
@@ -205,6 +256,7 @@
   }
   function cleanProjectPath(value){return value.trim().replaceAll(String.fromCharCode(92),"/").split("/").filter(Boolean).join("/");}
   function createProjectFile(){
+    syncActiveFile();
     const entered=prompt("New file name (include its extension):","main.js");if(!entered)return;
     const name=cleanProjectPath(entered);if(!name||name.split("/").some(part=>part===".."||part==="."))return;
     const path=activeFolder?activeFolder+"/"+name:name;if(projectFiles.some(file=>projectPath(file)===path)){log("[That file already exists.]");return;}
@@ -217,9 +269,16 @@
     activeFolder=activeFolder?activeFolder+"/"+name:name;let folder="";for(const part of activeFolder.split("/")){folder=folder?folder+"/"+part:part;projectFolders.add(folder);}
     renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Created folder "+activeFolder+"]");
   }
-  function importProjectFiles(files){
-    let added=0;for(const file of files){const path=activeFolder?activeFolder+"/"+file.name:file.name;if(projectFiles.some(existing=>projectPath(existing)===path))continue;
-      Object.defineProperty(file,"sparkPath",{value:path,configurable:true});projectFiles.push(file);added++;}
+  async function importProjectFiles(files){
+    syncActiveFile();
+    let added=0;
+    for(const file of files){
+      const path=activeFolder?activeFolder+"/"+file.name:file.name;
+      if(projectFiles.some(existing=>projectPath(existing)===path))continue;
+      Object.defineProperty(file,"sparkPath",{value:path,configurable:true});
+      projectFiles.push(file);added++;
+      if(/\.(spk|spc|js|mjs|json|css|html|txt)$/i.test(file.name))projectContents.set(file,await file.text());
+    }
     renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Added "+added+" file(s) to the project.]");
   }
   $("addProjectBtn").onclick=()=>$("addProjectMenu").classList.toggle("hidden");
@@ -229,16 +288,34 @@
   document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
   
   $("openFolderInput").addEventListener("change",async event=>{
-    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";projectDirectoryHandle=null;
+    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";projectDirectoryHandle=null;activeFile=null;currentSupported=false;
     for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
     if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===projectPath(main).replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
     else log("[The selected folder is empty.]");
   });
 
+  function projectFileText(file){
+    if(file===activeFile&&currentSupported)return readSource();
+    return projectContents.get(file)??"";
+  }
   function getProjectSources(){
-    const activePath=activeFile?projectPath(activeFile):currentName,basePath=activePath.replace(/\.[^.]+$/,"").toLowerCase();let spk=currentKind==="spk"?readSource():"",spc=currentKind==="spc"?readSource():spcSource;
-    for(const file of projectFiles){const path=projectPath(file).replace(/\.[^.]+$/,"").toLowerCase();if(path!==basePath)continue;const ext=file.name.split(".").pop().toLowerCase();if(ext==="spk"&&!spk)spk=projectContents.get(file)||"";if(ext==="spc"&&!spc)spc=projectContents.get(file)||"";}
+    syncActiveFile();
+    const activePath=activeFile?projectPath(activeFile):currentName;
+    const basePath=activePath.replace(/\.[^.]+$/,"").toLowerCase();
+    const sparkFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="spk");
+    const styleFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="spc");
+    let spk=currentKind==="spk"?readSource():"";
+    if(!spk){
+      const matching=sparkFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===basePath);
+      const fallback=sparkFiles.find(file=>file.name.toLowerCase()==="main.spk")||sparkFiles[0];
+      if(matching||fallback)spk=projectFileText(matching||fallback);
+    }
+    let spc=currentKind==="spc"?readSource():"";
+    if(!spc){
+      const matching=styleFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===basePath);
+      if(matching||styleFiles[0])spc=projectFileText(matching||styleFiles[0]);
+    }
     return {spk,spc};
   }
   async function getProjectScripts(){const scripts=[];for(const file of projectFiles){const ext=file.name.split(".").pop().toLowerCase();if(ext!=="js"&&ext!=="mjs")continue;const codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);scripts.push({path:projectPath(file),type:ext==="mjs"?"module":"classic",code:codeText});}scripts.sort((a,b)=>a.path.localeCompare(b.path));return scripts;}
@@ -450,6 +527,7 @@
   }
   async function saveFile(){
     if(saveInProgress)return;
+    syncActiveFile();
     if(!window.showDirectoryPicker){log("[Saving directly to folders requires a supported desktop browser such as Chrome or Edge. Use Export as a fallback.]");return;}
     saveInProgress=true;
     try{
@@ -739,7 +817,7 @@
   function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables and data</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions and imports</span><span><b class=elements>Green</b> elements and UI</span><span><b class=behavior>Pink</b> events and navigation</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;$("search").value="";setHelpMode(helpMode);$("search").focus(); }
   $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
-  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;if(activeFile)projectContents.set(activeFile,readSource());updateName();paint();});
+  code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;syncActiveFile();updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
   });
@@ -759,5 +837,5 @@
     if(event.key==="F5"){event.preventDefault();run();}
     if(event.key==="Escape")$("help").hidden=true;
   });
-  paint();updateName();ps.textContent=">";clearPreview();
+  syncActiveFile();renderProjectFiles();paint();updateName();ps.textContent=">";clearPreview();
 })();
