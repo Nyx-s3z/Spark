@@ -115,12 +115,12 @@
   $("openFolder").onclick=()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;$("openFolderInput").click();};
   $("openFolderInput").addEventListener("change",async event=>{
     projectFiles=Array.from(event.target.files||[]);projectContents.clear();spcSource="";
-    for(const file of projectFiles)if(/\\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
+    for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
     if(projectFiles.length){
-      hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";
+      hist.textContent="[Opened project folder with "+projectFiles.length+" files]\n";
       const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];
-      const companion=projectFiles.find(file=>file.name.replace(/\\.[^.]+$/,"").toLowerCase()===main.name.replace(/\\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));
+      const companion=projectFiles.find(file=>file.name.replace(/\.[^.]+$/,"").toLowerCase()===main.name.replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));
       if(companion)spcSource=projectContents.get(companion)||"";
       await loadProjectFile(main);
     }else log("[The selected folder is empty.]");
