@@ -105,7 +105,7 @@
     const host=$("projectFiles");host.replaceChildren();
     projectFiles.forEach(file=>{
       const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";
-      item.textContent=(file.name.toLowerCase().endsWith(".spc")?"🎨 ":"⚡ ")+file.webkitRelativePath.split("/").slice(1).join("/")||file.name;
+      item.textContent=(file.name.toLowerCase().endsWith(".spc")?"🎨 ":"⚡ ")+(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);
       item.onclick=()=>loadProjectFile(file);host.append(item);
     });
   }
