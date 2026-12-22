@@ -28,6 +28,7 @@
     out.push({type:"eof",value:"",at:source.length,line});return out;
   }
   function parse(tokens){
+    tokens=tokens.filter(t=>t.type!=="space"&&t.type!=="comment");
     let p=0;const peek=()=>tokens[p],take=()=>tokens[p++],is=v=>peek().value===v;
     const fail=message=>{const t=peek();throw Object.assign(new Error("Line "+t.line+": "+message),{at:t.at});};
     function values(){const a=[];while(!["eof",";","}","{"].includes(peek().value)&&peek().line===tokens[p-1].line){a.push(take());}return a;}
