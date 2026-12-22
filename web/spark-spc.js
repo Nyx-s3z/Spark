@@ -57,7 +57,8 @@
     function declarations(nodes){
       const d={};for(const n of nodes){if(n.type==="rule"){
         let prop=properties[n.name],value=cssValue(n.values);
-        if(n.name==="variable"){vars[n.values[0].value]=cssValue(n.values.slice(1));continue;}\n        if(n.name==="apply"){Object.assign(d,classes[n.values[0]?.value]||{});continue;}
+        if(n.name==="variable"){vars[n.values[0].value]=cssValue(n.values.slice(1));continue;}
+        if(n.name==="apply"){Object.assign(d,classes[n.values[0]?.value]||{});continue;}
         if(n.name==="theme"){if(value==="dark"){d.color="#f8fafc";d.background="#171421";}else if(value==="light"){d.color="#20202a";d.background="#ffffff";}continue;}
         if(n.name==="background-image"&&!/^url\(/i.test(value))value='url("'+value.replace(/"/g,"%22")+'")';
         if(n.name==="radius"||n.name==="border-width"||n.name==="font-size"||n.name==="top"||n.name==="bottom"||n.name==="left"||n.name==="right"||n.name==="width"||n.name==="height"||n.name==="min-width"||n.name==="max-width"||n.name==="min-height"||n.name==="max-height"||n.name==="margin"||n.name==="padding"||n.name==="gap"||n.name==="letter-spacing"||n.name==="word-spacing"||n.name==="transition-speed"||n.name==="animation-delay"){if(/^[-\d.]+$/.test(value))value+="px";}
