@@ -373,6 +373,7 @@
         else if(token.type==="comment")cls="spc-comment";
         else if(token.type==="punct")cls="spc-punct";
         if(token.type==="comment"&&raw.includes("\n"))lineHasWord=false;
+        if(token.type==="punct"&&(token.value==="{"||token.value===";"))lineHasWord=false;
         html+=cls?'<span class="'+cls+'">'+escapeHTML(raw)+'</span>':escapeHTML(raw);
       }
       return html;
