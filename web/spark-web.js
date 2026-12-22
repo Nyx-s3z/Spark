@@ -94,7 +94,10 @@
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
-    if(!projectFiles.includes(file))projectFiles.push(file);\n    renderProjectFiles();\n    const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";\n    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    if(!projectFiles.includes(file))projectFiles.push(file);
+    renderProjectFiles();
+    const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
+    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc";dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
     else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;if(ext==="spc"){spcSource=content;try{SparkSPC.parse(SparkSPC.lex(content));if(frame.contentDocument?.body)SparkSPC.apply(frame.contentDocument,content);log("[SPC customization parsed and applied to the current preview.]");}catch(error){log("SPC error: "+error.message);}}}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\\n";
