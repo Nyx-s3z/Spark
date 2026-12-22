@@ -99,7 +99,7 @@
   }
   function updateName(){$("filename").textContent=currentName+(dirty?" •":"");}
   function newFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;code.textContent="";code.contentEditable="true";currentSupported=true;currentKind="spk";spcSource="";currentName="untitled.spk";dirty=false;updateName();paint();stop();clearPreview();hist.textContent="New Spark file.\\n";}
-  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
+  function newSpcFile(){if(dirty&&!confirm("Discard unsaved changes?"))return;currentSupported=true;currentKind="spc";currentName="untitled.spc";code.contentEditable="true";code.textContent="# Spark Customization\\ntheme \"light\"\\nbackground \"#ffffff\"\\ncolor \"#222222\"\\nfont \"Nunito\"\\n";const virtualFile=new File([code.textContent],currentName,{type:"text/plain"});projectFiles.push(virtualFile);projectContents.set(virtualFile,code.textContent);renderProjectFiles();dirty=false;updateName();paint();stop();hist.textContent="New SPC customization file.\\n";}
   async function loadProjectFile(file){
     if(!file)return;
     if(dirty&&!confirm("Discard unsaved changes?"))return;
