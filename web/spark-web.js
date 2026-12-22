@@ -206,10 +206,16 @@
       log("[Exported "+base+".css]");return;
     }
     if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
-    const css=compileSPCCSS(spc),html=buildWebsiteHTML(spk,css),files=await collectProjectFiles(spk,spc,html,css);
+    const css=compileSPCCSS(spc),html=buildWebsiteHTML(spk,css);
+    let folderRequest=null;
     if(choice==="folder"&&window.showDirectoryPicker){
+      try{folderRequest=window.showDirectoryPicker({mode:"readwrite"});}
+      catch(error){log("[Folder export unavailable; downloading a ZIP instead.]");}
+    }
+    const files=await collectProjectFiles(spk,spc,html,css);
+    if(folderRequest){
       try{
-        const root=await window.showDirectoryPicker({mode:"readwrite"});
+        const root=await folderRequest;
         for(const file of files){
           const parts=file.name.split("/");let dir=root;
           for(const part of parts.slice(0,-1))dir=await dir.getDirectoryHandle(part,{create:true});
