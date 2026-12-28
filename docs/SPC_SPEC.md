@@ -1,20 +1,20 @@
-# Spark Customization (.spc) — proposal and command reference
+# Zyra Customization (.zyc) — proposal and command reference
 
 ## Purpose
-SPK files contain program logic and behavior. SPC files contain presentation and customization rules. A project can contain both files, normally with matching names (for example, main.spk and main.spc). SPC should be optional: a project without an SPC file keeps the current default appearance.
+ZY files contain program logic and behavior. ZYC files contain presentation and customization rules. A project can contain both files, normally with matching names (for example, main.zy and main.zyc). ZYC should be optional: a project without an ZYC file keeps the current default appearance.
 
 ## Confirmed design decisions
-- The file extension is .spc.
+- The file extension is .zyc.
 - Background images use a link/URL value: background-image "https://example.com/image.png".
 - Colors use hexadecimal values (#RGB or #RRGGBB; alpha forms may be considered later).
 - There is no gradient command.
-- Help has an SPK/SPC switch above the search field. Search only searches the selected language's documentation.
-- Studio should open individual .spk/.spc files and folders containing either or both.
+- Help has an ZY/ZYC switch above the search field. Search only searches the selected language's documentation.
+- Studio should open individual .zy/.zyc files and folders containing either or both.
 
 ## Proposed syntax
-SPC uses readable commands and selector blocks. Values containing spaces or URLs are quoted. Numeric dimensions are interpreted as pixels unless a unit is supplied.
+ZYC uses readable commands and selector blocks. Values containing spaces or URLs are quoted. Numeric dimensions are interpreted as pixels unless a unit is supplied.
 
-```spc
+```zyc
 theme "dark"
 background "#171421"
 color "#ffffff"
@@ -71,7 +71,7 @@ terminal-background, terminal-color, terminal-font, terminal-size, terminal-curs
 selector, class, apply, inherit, reset, default, variable, import, override, important, platform, accessibility.
 
 ## URL and color rules
-background-image accepts an HTTP(S) URL or a project-relative asset path. URL values must be quoted. For remote URLs, the image host must permit browser loading. Color-valued commands accept hexadecimal color strings; named colors are intentionally not part of SPC's color syntax.
+background-image accepts an HTTP(S) URL or a project-relative asset path. URL values must be quoted. For remote URLs, the image host must permit browser loading. Color-valued commands accept hexadecimal color strings; named colors are intentionally not part of ZYC's color syntax.
 
 ## Implementation notes
-This reference records the complete approved command surface. The Studio work in this change adds .spc file/folder opening, file saving with the correct extension, and separate SPK/SPC help search. The visual style interpreter and live application of SPC rules are a follow-up implementation layer; the command list is not a claim that every style command is executable yet.
+This reference records the complete approved command surface. The Studio work in this change adds .zyc file/folder opening, file saving with the correct extension, and separate ZY/ZYC help search. The visual style interpreter and live application of ZYC rules are a follow-up implementation layer; the command list is not a claim that every style command is executable yet.
