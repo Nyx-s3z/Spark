@@ -1,0 +1,60 @@
+page "Spark Weather"
+title "Spark Weather Dashboard"
+background "#0c1728"
+
+heading "Weather"
+text "A live weather dashboard powered by Spark."
+
+state city = "Portland"
+state weatherInfo = "Press Get Weather to load current conditions."
+state temperature = "--"
+state humidity = "--"
+state wind = "--"
+state placeName = ""
+
+text "Search for a city"
+input "Enter a city name" as "city"
+on input "city" {
+  set city = city
+}
+
+button "Get Weather" {
+  try {
+    set weatherInfo = "Loading weather..."
+    let location = get("https://geocoding-api.open-meteo.com/v1/search?name=" + city + "&count=1&language=en&format=json")
+    if length(location.results) > 0 {
+      let place = location.results[0]
+      let weather = get("https://api.open-meteo.com/v1/forecast?latitude=" + place.latitude + "&longitude=" + place.longitude + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m")
+      set placeName = place.name
+      set temperature = weather.current.temperature_2m
+      set humidity = weather.current.relative_humidity_2m
+      set wind = weather.current.wind_speed_10m
+      set weatherInfo = "Weather successfully loaded!"
+    }
+    else {
+      set weatherInfo = "City not found. Try another name."
+    }
+  }
+  catch error {
+    set weatherInfo = "Could not load weather: " + error
+  }
+}
+
+container {
+  heading "Current Conditions"
+  heading temperature
+  text "Temperature (°C)"
+  text placeName
+}
+
+container {
+  heading "Weather Details"
+  text "Humidity"
+  heading humidity
+  text "Wind Speed (km/h)"
+  heading wind
+}
+
+text weatherInfo
+text "Weather data provided by Open-Meteo."
+link "Open Open-Meteo" "https://open-meteo.com/"
