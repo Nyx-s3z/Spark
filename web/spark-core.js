@@ -1,4 +1,4 @@
-// Spark interpreter. Async execution supports prompts, requests, timers, and imports.
+// Zyra interpreter. Async execution supports prompts, requests, timers, and imports.
 (function (global) {
   function lex(src) {
     const re = /\s+|#.*|(\d+(?:\.\d+)?)|"((?:\\.|[^"\\])*)"|([A-Za-z_]\w*)|(==|!=|<=|>=|[-+*\/%<>=(){},;!.\[\]:])|(.)/g;
@@ -239,20 +239,20 @@
       const values = [];
       for (const arg of args) values.push(await run(arg, scope));
       switch (name) {
-        case "ai": if (values.length !== 1) throw new Error("ai() expects exactly one prompt."); if (typeof host.ai !== "function") throw new Error("AI is unavailable in this Spark environment."); return await host.ai(String(values[0]));
-        case "alert": if (values.length !== 1) throw new Error("alert() expects exactly one message."); if (typeof host.alert !== "function") throw new Error("Alerts are unavailable in this Spark environment."); return await host.alert(String(values[0] ?? ""));
-        case "confirm": if (values.length !== 1) throw new Error("confirm() expects exactly one message."); if (typeof host.confirm !== "function") throw new Error("Confirm dialogs are unavailable in this Spark environment."); return Boolean(await host.confirm(String(values[0] ?? "")));
+        case "ai": if (values.length !== 1) throw new Error("ai() expects exactly one prompt."); if (typeof host.ai !== "function") throw new Error("AI is unavailable in this Zyra environment."); return await host.ai(String(values[0]));
+        case "alert": if (values.length !== 1) throw new Error("alert() expects exactly one message."); if (typeof host.alert !== "function") throw new Error("Alerts are unavailable in this Zyra environment."); return await host.alert(String(values[0] ?? ""));
+        case "confirm": if (values.length !== 1) throw new Error("confirm() expects exactly one message."); if (typeof host.confirm !== "function") throw new Error("Confirm dialogs are unavailable in this Zyra environment."); return Boolean(await host.confirm(String(values[0] ?? "")));
         case "focus": case "enable": case "disable":
           if (values.length !== 1) throw new Error(name + "() expects exactly one element ID or selector.");
-          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Spark environment.");
+          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Zyra environment.");
           return await host[name](String(values[0]));
         case "navigate":
           if (values.length !== 1) throw new Error("navigate() expects exactly one URL or path.");
-          if (typeof host.navigate !== "function") throw new Error("navigate() is unavailable in this Spark environment.");
+          if (typeof host.navigate !== "function") throw new Error("navigate() is unavailable in this Zyra environment.");
           return await host.navigate(String(values[0]));
         case "reload": case "back": case "forward":
           if (values.length !== 0) throw new Error(name + "() does not take arguments.");
-          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Spark environment.");
+          if (typeof host[name] !== "function") throw new Error(name + "() is unavailable in this Zyra environment.");
           return await host[name]();
         case "length": {
           if (values.length !== 1) throw new Error("length() expects exactly one string or array.");
@@ -309,7 +309,7 @@
         case "auth.logout": { const response = await request("/api/logout", { method: "POST" }); if (!response.ok) throw new Error("Logout failed (" + response.status + ")."); return await response.json(); }
         case "auth.me": { const response = await request("/api/me"); if (!response.ok) throw new Error("No authenticated user."); return await response.json(); }
         case "websocket.connect": if (typeof global.WebSocket !== "function") throw new Error("WebSockets are unavailable."); return new global.WebSocket(String(values[0]));
-        default: throw new Error('Unknown Spark command "' + name + '".');
+        default: throw new Error('Unknown Zyra command "' + name + '".');
       }
     }
     async function run(node, scope) {
@@ -413,5 +413,5 @@
       buttonCount: buttons.length, scope: root
     };
   }
-  global.SparkCore = { lex, parse, execute, createSession: () => ({ scope: Object.create(null) }) };
+  global.ZyraCore = { lex, parse, execute, createSession: () => ({ scope: Object.create(null) }) };
 })(window);
