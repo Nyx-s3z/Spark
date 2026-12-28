@@ -59,7 +59,7 @@ const stack=[];
 function refreshBindings(){if(!engine)return;preview.querySelectorAll("[data-bind]").forEach(el=>{const value=engine.scope[el.dataset.bind];if(value!==undefined&&el.tagName!=="INPUT")el.textContent=String(value)})}
 async function load(){
  try{
-  const base="../examples/"+project.file;
+  const base="examples/"+project.file;
   const [spk,spc]=await Promise.all(["spk","spc"].map(async ext=>{const res=await fetch(base+"."+ext);if(!res.ok)throw new Error("Could not load "+ext.toUpperCase()+" source");return res.text()}));
   sources.spk=spk;sources.spc=spc;
   const selected=params.get("file")==="spc"?"spc":"spk";showSource(selected);
