@@ -1,12 +1,12 @@
-// Spark Web's browser-side IDE.
+// Zyra Web's browser-side IDE.
 (() => {
   const $=id=>document.getElementById(id);
   const code=$("code"),output=$("output"),frame=$("site"),terminal=$("command");
-  let currentName="untitled.spk",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,spcSource="",currentSupported=true,currentKind="spk",projectDirectoryHandle=null,saveInProgress=false,saveChordTimer=null,saveChordPending=false;
-  const terminalSession=SparkCore.createSession();
+  let currentName="untitled.zy",dirty=false,engine=null,terminalEngine=null,lastElement=null,stack=[],waitingForInput=null,runVersion=0,projectFiles=[],projectContents=new Map(),projectFolders=new Set(),activeFolder="",activeFile=null,zycSource="",currentSupported=true,currentKind="zy",projectDirectoryHandle=null,saveInProgress=false,saveChordTimer=null,saveChordPending=false;
+  const terminalSession=ZyraCore.createSession();
   const keywords={let:"vars",var:"vars",state:"vars",set:"vars",array:"vars",object:"vars",push:"vars",remove:"vars",json:"vars",storage:"vars",session:"vars",file:"vars",clipboard:"vars",length:"vars",split:"vars",print:"output",ask:"output",ai:"output",if:"flow",else:"flow",while:"flow",repeat:"flow",for:"flow",in:"flow",is:"flow",not:"flow",and:"flow",or:"flow",try:"flow",catch:"flow",await:"flow",func:"func",function:"func",return:"func",math:"func",round:"func",floor:"func",random:"func",fetch:"func",get:"func",post:"func",header:"func",websocket:"func",url:"func",auth:"func",import:"func",window:"elements",page:"elements",title:"elements",heading:"elements",text:"elements",image:"elements",link:"elements",input:"elements",container:"elements",button:"elements",icon:"elements",modal:"elements",tabs:"elements",tab:"elements",dropdown:"elements",option:"elements",checkbox:"elements",radio:"elements",component:"elements",alert:"elements",confirm:"elements",focus:"elements",enable:"elements",disable:"elements",on:"behavior",click:"behavior",delay:"behavior",show:"behavior",hide:"behavior",toggle:"behavior",navigate:"behavior",reload:"behavior",back:"behavior",forward:"behavior",key:"behavior",as:"behavior",background:"styling",style:"styling",color:"styling",size:"styling",font:"styling",align:"styling",round:"styling"};
   const escapeHTML=v=>String(v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
-  function createSparkActions(doc,win){
+  function createZyraActions(doc,win){
     const findElement=target=>{
       const value=String(target??"").trim();
       if(!value)throw new Error("Provide an element ID or CSS selector.");
@@ -54,12 +54,12 @@
   code.addEventListener("scroll",()=>{gutter.scrollTop=code.scrollTop;});
   function paint(){setTimeout(numberLines);
     const source=readSource(),offset=caretOffset();
-    if(currentKind==="spc"&&currentSupported){
-      try{const tokens=SparkSPC.lex(source);code.innerHTML=tokens.filter(t=>t.type!=="eof").map(t=>{const cls=t.type==="word"?"spc-command":t.type==="string"?"spc-value":t.type==="color"?"spc-color":t.type==="number"?"spc-number":t.type==="comment"?"spc-comment":t.type==="punct"?"spc-punct":"";return cls?'<span class="'+cls+'">'+escapeHTML(t.value)+'</span>':escapeHTML(t.value);}).join("");}
+    if(currentKind==="zyc"&&currentSupported){
+      try{const tokens=ZyraZYC.lex(source);code.innerHTML=tokens.filter(t=>t.type!=="eof").map(t=>{const cls=t.type==="word"?"zyc-command":t.type==="string"?"zyc-value":t.type==="color"?"zyc-color":t.type==="number"?"zyc-number":t.type==="comment"?"zyc-comment":t.type==="punct"?"zyc-punct":"";return cls?'<span class="'+cls+'">'+escapeHTML(t.value)+'</span>':escapeHTML(t.value);}).join("");}
       catch(error){code.textContent=source;}
       restoreCaret(offset);return;
     }
-    if(currentKind!=="spk"){code.textContent=source;restoreCaret(offset);return;}
+    if(currentKind!=="zy"){code.textContent=source;restoreCaret(offset);return;}
     const parts=source.split(/(#.*|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\b\d+(?:\.\d+)?\b|\b[A-Za-z_]\w*\b|==|!=|<=|>=|\.|:|\[|\]|[{}()[\],;=+*/%<>!-])/g);
     code.innerHTML=parts.map(part=>{
       const kind=part.startsWith("#")?"com":part.startsWith('"')||part.startsWith("'")?"str":/^\d+(?:\.\d+)?$/.test(part)?"num":keywords[part]||(/^(==|!=|<=|>=|[{}()[\],;=+*/%<>!-])$/.test(part)||[".",":","[","]"].includes(part)?"op":"");
@@ -101,7 +101,7 @@
     if(what==="window"||what==="title"){doc.title=value;return;}
     if(what==="background"){doc.body.style.background=value;return;}
     if(what==="container"||what==="component"){
-      if(action==="start"){const box=doc.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.sparkComponent=value;parent.append(box);stack.push(box);lastElement=box;}
+      if(action==="start"){const box=doc.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.zyraComponent=value;parent.append(box);stack.push(box);lastElement=box;}
       else if(stack.length>1)stack.pop();return;
     }
     if(what==="modal"){
@@ -123,51 +123,51 @@
     if(what==="heading")item=doc.createElement("h1");
     else if(what==="text")item=doc.createElement("p");
     else if(what==="button")item=doc.createElement("button");
-    else if(what==="image"){item=doc.createElement("img");item.src=value;item.alt="Spark image";item.style.maxWidth="100%";}
+    else if(what==="image"){item=doc.createElement("img");item.src=value;item.alt="Zyra image";item.style.maxWidth="100%";}
     else if(what==="link"){item=doc.createElement("a");item.href=url;item.target="_blank";item.rel="noopener noreferrer";item.textContent=value;}
     else if(what==="input"){item=doc.createElement("input");item.placeholder=value;item.type="text";item.style.cssText="padding:10px;border:1px solid #aaa;border-radius:7px";}
     else if(what==="icon"){item=doc.createElement("span");const icons={send:"➤",search:"⌕",home:"⌂",heart:"♥",star:"★",check:"✓",plus:"+",close:"×",settings:"⚙",user:"●",menu:"☰",arrow:"→"};item.textContent=icons[String(value).toLowerCase()]||String(value);item.setAttribute("aria-label",String(value));}
-    else if(what==="checkbox"||what==="radio"){item=doc.createElement("label");item.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=doc.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.sparkInput=name;item.append(control,doc.createTextNode(value));}
-    else if(what==="dropdown"){item=doc.createElement("label");item.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=doc.createElement("span");caption.textContent=value;const select=doc.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=doc.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.sparkInput=name;item.append(caption,select);}
+    else if(what==="checkbox"||what==="radio"){item=doc.createElement("label");item.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=doc.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.zyraInput=name;item.append(control,doc.createTextNode(value));}
+    else if(what==="dropdown"){item=doc.createElement("label");item.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=doc.createElement("span");caption.textContent=value;const select=doc.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=doc.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.zyraInput=name;item.append(caption,select);}
     else return;
     if(!["image","link","input","icon","checkbox","radio","dropdown"].includes(what))item.textContent=value;
     if(what==="button"){item.type="button";item.style.cssText="font-size:15px;padding:10px 18px;margin:6px 0;border:0;border-radius:8px;background:#7c3aed;color:white;cursor:pointer";}
-    if(id!==undefined)item.dataset.sparkId=String(id);
-    if(name){item.id=name;item.dataset.sparkName=name;}
-    if(bind)item.dataset.sparkBind=bind;
-    if(what==="input"&&name)item.dataset.sparkInput=name;
+    if(id!==undefined)item.dataset.zyraId=String(id);
+    if(name){item.id=name;item.dataset.zyraName=name;}
+    if(bind)item.dataset.zyraBind=bind;
+    if(what==="input"&&name)item.dataset.zyraInput=name;
     parent.append(item);lastElement=item;
-    if(item.dataset.sparkId!==undefined)item.addEventListener("click",()=>terminalEngine?.runClick(Number(item.dataset.sparkId)));
-    const control=item.matches("input,select")?item:item.querySelector?.("[data-spark-input]");
-    if(control?.dataset.sparkInput)control.addEventListener("input",()=>terminalEngine?.runInput(control.dataset.sparkInput,control.type==="checkbox"||control.type==="radio"?control.checked:control.value));
+    if(item.dataset.zyraId!==undefined)item.addEventListener("click",()=>terminalEngine?.runClick(Number(item.dataset.zyraId)));
+    const control=item.matches("input,select")?item:item.querySelector?.("[data-zyra-input]");
+    if(control?.dataset.zyraInput)control.addEventListener("input",()=>terminalEngine?.runInput(control.dataset.zyraInput,control.type==="checkbox"||control.type==="radio"?control.checked:control.value));
   }
   frame.setAttribute("sandbox","allow-scripts allow-downloads allow-modals");
   window.addEventListener("message",async event=>{
     if(event.source!==frame.contentWindow||!event.data||typeof event.data!=="object")return;
     const data=event.data,reply=payload=>frame.contentWindow?.postMessage(payload,"*");
-    if(data.type==="spark:print")log(data.value);
-    else if(data.type==="spark:error")log("Preview error: "+data.message);
-    else if(data.type==="spark:ai"){try{const answer=await requestAI(data.prompt);reply({type:"spark:ai-result",id:data.id,answer});}catch(error){reply({type:"spark:ai-result",id:data.id,error:error.message});}}
-    else if(data.type==="spark:request"){try{const response=await fetch(data.url,{...data.options,credentials:"same-origin"});const body=await response.text();reply({type:"spark:request-result",id:data.id,response:{ok:response.ok,status:response.status,body}});}catch(error){reply({type:"spark:request-result",id:data.id,error:error.message});}}
-    else if(data.type==="spark:storage"){try{const store=data.kind==="session"?sessionStorage:localStorage;let value=null;if(data.action==="set"){store.setItem(data.key,JSON.stringify(data.value));value=data.value;}else if(data.action==="get"){const raw=store.getItem(data.key);value=raw===null?null:JSON.parse(raw);}else if(data.action==="remove")store.removeItem(data.key);reply({type:"spark:storage-result",id:data.id,value});}catch(error){reply({type:"spark:storage-result",id:data.id,error:error.message});}}
-    else if(data.type==="spark:clipboard"){try{await navigator.clipboard.writeText(String(data.value??""));reply({type:"spark:clipboard-result",id:data.id,ok:true});}catch(error){reply({type:"spark:clipboard-result",id:data.id,error:error.message});}}
+    if(data.type==="zyra:print")log(data.value);
+    else if(data.type==="zyra:error")log("Preview error: "+data.message);
+    else if(data.type==="zyra:ai"){try{const answer=await requestAI(data.prompt);reply({type:"zyra:ai-result",id:data.id,answer});}catch(error){reply({type:"zyra:ai-result",id:data.id,error:error.message});}}
+    else if(data.type==="zyra:request"){try{const response=await fetch(data.url,{...data.options,credentials:"same-origin"});const body=await response.text();reply({type:"zyra:request-result",id:data.id,response:{ok:response.ok,status:response.status,body}});}catch(error){reply({type:"zyra:request-result",id:data.id,error:error.message});}}
+    else if(data.type==="zyra:storage"){try{const store=data.kind==="session"?sessionStorage:localStorage;let value=null;if(data.action==="set"){store.setItem(data.key,JSON.stringify(data.value));value=data.value;}else if(data.action==="get"){const raw=store.getItem(data.key);value=raw===null?null:JSON.parse(raw);}else if(data.action==="remove")store.removeItem(data.key);reply({type:"zyra:storage-result",id:data.id,value});}catch(error){reply({type:"zyra:storage-result",id:data.id,error:error.message});}}
+    else if(data.type==="zyra:clipboard"){try{await navigator.clipboard.writeText(String(data.value??""));reply({type:"zyra:clipboard-result",id:data.id,ok:true});}catch(error){reply({type:"zyra:clipboard-result",id:data.id,error:error.message});}}
   });
-  frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>Spark Preview</title></head><body></body></html>';
+  frame.srcdoc='<!doctype html><html><head><meta charset="utf-8"><title>Zyra Preview</title></head><body></body></html>';
   function ask(question){log(question);ps.textContent="";terminal.focus();return new Promise(resolve=>{waitingForInput=answer=>{waitingForInput=null;ps.textContent=">";resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);};});}
-  async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;}
-  function stop(){runVersion++;try{frame.contentWindow.postMessage({type:"spark:stop"},"*");}catch{}engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
+  async function requestAI(prompt){const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Zyra AI request failed.");return data.answer;}
+  function stop(){runVersion++;try{frame.contentWindow.postMessage({type:"zyra:stop"},"*");}catch{}engine=null;$("run").classList.remove("running");if(waitingForInput){waitingForInput("");}}
   async function run(keep){
     if(!currentSupported){log("[Unsupported file type. Open a supported text file.]");return;}
-    if(currentKind==="spc"){try{spcSource=readSource();SparkSPC.apply(document,spcSource);log("[SPC styles applied.]");}catch(error){log("SPC error: "+error.message);}return;}
-    if(!["spk","js","mjs"].includes(currentKind)){log("[Open a .spk, .js, or .mjs project file to run it.]");return;}
+    if(currentKind==="zyc"){try{zycSource=readSource();ZyraZYC.apply(document,zycSource);log("[ZYC styles applied.]");}catch(error){log("ZYC error: "+error.message);}return;}
+    if(!["zy","js","mjs"].includes(currentKind)){log("[Open a .zy, .js, or .mjs project file to run it.]");return;}
     stop();const thisRun=runVersion;if(!keep)hist.textContent="";
-    try{const sources=getProjectSources(),spk=currentKind==="spk"?readSource():sources.spk;if(!spk){log("[No .spk file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts(),modules=await getProjectModules();if(thisRun!==runVersion)return;const css=compileSPCCSS(sources.spc||spcSource);frame.srcdoc=await buildWebsiteHTML(spk,css,scripts,modules);$("run").classList.add("running");log("[Spark program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
+    try{const sources=getProjectSources(),zy=currentKind==="zy"?readSource():sources.zy;if(!zy){log("[No .zy file found in this project. Open or add one first.]");return;}const scripts=await getProjectScripts(),modules=await getProjectModules();if(thisRun!==runVersion)return;const css=compileZYCCSS(sources.zyc||zycSource);frame.srcdoc=await buildWebsiteHTML(zy,css,scripts,modules);$("run").classList.add("running");log("[Zyra program and "+scripts.length+" JavaScript file(s) started in the isolated preview.]");}
     catch(error){if(thisRun!==runVersion)return;log("Run error: "+error.message);}
   }
   function createVirtualProjectFile(path,source,type="text/plain"){
     const clean=cleanProjectPath(path),name=clean.split("/").pop();
     const file=new File([source],name,{type});
-    Object.defineProperty(file,"sparkPath",{value:clean,configurable:true});
+    Object.defineProperty(file,"zyraPath",{value:clean,configurable:true});
     projectFiles.push(file);projectContents.set(file,source);
     return file;
   }
@@ -190,7 +190,7 @@
       renderProjectFiles();
     }else if(!projectFiles.includes(activeFile))projectFiles.push(activeFile);
     projectContents.set(activeFile,source);
-    if(currentKind==="spc")spcSource=source;
+    if(currentKind==="zyc")zycSource=source;
     return activeFile;
   }
   function updateName(){
@@ -200,23 +200,23 @@
   }
   function newFile(){
     syncActiveFile();
-    const file=createVirtualProjectFile(uniqueProjectPath("untitled.spk"),"");
+    const file=createVirtualProjectFile(uniqueProjectPath("untitled.zy"),"");
     stop();clearPreview();loadProjectFile(file);
-    hist.textContent="New Spark file.\n";
+    hist.textContent="New Zyra file.\n";
   }
   function newSpcFile(){
     syncActiveFile();
-    const source="# Spark Customization\ntheme \"light\"\nbackground \"#ffffff\"\ncolor \"#222222\"\nfont \"Nunito\"\n";
-    const file=createVirtualProjectFile(uniqueProjectPath("untitled.spc"),source);
+    const source="# Zyra Customization\ntheme \"light\"\nbackground \"#ffffff\"\ncolor \"#222222\"\nfont \"Nunito\"\n";
+    const file=createVirtualProjectFile(uniqueProjectPath("untitled.zyc"),source);
     stop();loadProjectFile(file);
-    hist.textContent="New SPC customization file.\n";
+    hist.textContent="New ZYC customization file.\n";
   }
   function newJsFile(){
     syncActiveFile();
-    const source="// JavaScript for your Spark website\nSpark.onReady(() => {\n  // Your code runs after the Spark page is rendered.\n});\n";
+    const source="// JavaScript for your Zyra website\nZyra.onReady(() => {\n  // Your code runs after the Zyra page is rendered.\n});\n";
     const file=createVirtualProjectFile(uniqueProjectPath("untitled.js"),source,"text/javascript");
     stop();loadProjectFile(file);
-    hist.textContent="New JavaScript project file. Pair it with an SPK page to add browser interactions.\n";
+    hist.textContent="New JavaScript project file. Pair it with an ZY page to add browser interactions.\n";
   }
   async function loadProjectFile(file){
     if(!file)return;
@@ -225,9 +225,9 @@
     if(!projectFiles.includes(file))projectFiles.push(file);
     renderProjectFiles();
     const name=file.name||"untitled",ext=name.includes(".")?name.split(".").pop().toLowerCase():"";
-    currentName=name;currentKind=ext;currentSupported=ext==="spk"||ext==="spc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
+    currentName=name;currentKind=ext;currentSupported=ext==="zy"||ext==="zyc"||["js","mjs","cjs","html","htm","css","json","txt","md","xml","svg","ts","tsx","jsx","py","java","c","cpp","h","hpp","sh","yaml","yml","toml","env","sql"].includes(ext);activeFile=file;activeFolder=projectPath(file).split("/").slice(0,-1).join("/");dirty=false;stop();$("openFile").value="";$("openFolderInput").value="";
     if(!currentSupported){code.textContent="This file type isn't supported, try either renaming the file or opening it in a different coding language editor.";code.contentEditable="false";code.setAttribute("aria-label","Unsupported file type");}
-    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="spc"){spcSource=content;try{SparkSPC.apply(document,content);}catch(error){log("SPC error: "+error.message);}}else spcSource="";}
+    else{code.contentEditable="true";code.setAttribute("aria-label",ext.toUpperCase()+" code editor");const content=projectContents.has(file)?projectContents.get(file):await file.text();code.textContent=content;projectContents.set(file,content);if(ext==="zyc"){zycSource=content;try{ZyraZYC.apply(document,content);}catch(error){log("ZYC error: "+error.message);}}else zycSource="";}
     updateName();paint();hist.textContent="[Opened "+(file.webkitRelativePath||file.name)+"]\n";
   }
   function openFile(){projectDirectoryHandle=null;$("openFile").click();} 
@@ -242,7 +242,7 @@
   $("openFileChoice").onclick=()=>{closeFileModal();openFile();};
 
   $("openFile").addEventListener("change",event=>loadProjectFile(event.target.files[0]));
-  function projectPath(file){return file.sparkPath||(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);}
+  function projectPath(file){return file.zyraPath||(file.webkitRelativePath?file.webkitRelativePath.split("/").slice(1).join("/"):file.name);}
   function renderProjectFiles(){
     const host=$("projectFiles");host.replaceChildren();
     projectFiles.forEach(file=>{let parent="";for(const part of projectPath(file).split("/").slice(0,-1)){parent=parent?parent+"/"+part:part;projectFolders.add(parent);}});
@@ -252,7 +252,7 @@
     });
     projectFiles.forEach(file=>{const item=document.createElement("button");item.type="button";item.className="file block w-full text-left text-xs";
       const ext=file.name.split(".").pop().toLowerCase(),path=projectPath(file);item.style.paddingLeft=(12+(path.split("/").length-1)*12)+"px";
-      item.textContent=(ext==="spc"?"🎨 ":ext==="spk"?"⚡ ":/^(png|jpe?g|gif|webp|svg|ico)$/i.test(ext)?"🖼️ ":"📄 ")+path.split("/").pop();item.title=path;item.onclick=()=>loadProjectFile(file);host.append(item);});
+      item.textContent=(ext==="zyc"?"🎨 ":ext==="zy"?"⚡ ":/^(png|jpe?g|gif|webp|svg|ico)$/i.test(ext)?"🖼️ ":"📄 ")+path.split("/").pop();item.title=path;item.onclick=()=>loadProjectFile(file);host.append(item);});
   }
   function cleanProjectPath(value){return value.trim().replaceAll(String.fromCharCode(92),"/").split("/").filter(Boolean).join("/");}
   function createProjectFile(){
@@ -260,7 +260,7 @@
     const entered=prompt("New file name (include its extension):","main.js");if(!entered)return;
     const name=cleanProjectPath(entered);if(!name||name.split("/").some(part=>part===".."||part==="."))return;
     const path=activeFolder?activeFolder+"/"+name:name;if(projectFiles.some(file=>projectPath(file)===path)){log("[That file already exists.]");return;}
-    const file=new File([""],name.split("/").pop(),{type:"text/plain"});Object.defineProperty(file,"sparkPath",{value:path});
+    const file=new File([""],name.split("/").pop(),{type:"text/plain"});Object.defineProperty(file,"zyraPath",{value:path});
     projectFiles.push(file);projectContents.set(file,"");renderProjectFiles();loadProjectFile(file);$("addProjectMenu").classList.add("hidden");
   }
   function createProjectFolder(){
@@ -275,9 +275,9 @@
     for(const file of files){
       const path=activeFolder?activeFolder+"/"+file.name:file.name;
       if(projectFiles.some(existing=>projectPath(existing)===path))continue;
-      Object.defineProperty(file,"sparkPath",{value:path,configurable:true});
+      Object.defineProperty(file,"zyraPath",{value:path,configurable:true});
       projectFiles.push(file);added++;
-      if(/\.(spk|spc|js|mjs|json|css|html|txt)$/i.test(file.name))projectContents.set(file,await file.text());
+      if(/\.(zy|zyc|js|mjs|json|css|html|txt)$/i.test(file.name))projectContents.set(file,await file.text());
     }
     renderProjectFiles();$("addProjectMenu").classList.add("hidden");log("[Added "+added+" file(s) to the project.]");
   }
@@ -288,10 +288,10 @@
   document.addEventListener("click",event=>{if(!$("addProjectBtn").contains(event.target)&&!$("addProjectMenu").contains(event.target))$("addProjectMenu").classList.add("hidden");});
   
   $("openFolderInput").addEventListener("change",async event=>{
-    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";spcSource="";projectDirectoryHandle=null;activeFile=null;currentSupported=false;
-    for(const file of projectFiles)if(/\.(spk|spc)$/i.test(file.name))projectContents.set(file,await file.text());
+    projectFiles=Array.from(event.target.files||[]);projectContents.clear();projectFolders.clear();activeFolder="";zycSource="";projectDirectoryHandle=null;activeFile=null;currentSupported=false;
+    for(const file of projectFiles)if(/\.(zy|zyc)$/i.test(file.name))projectContents.set(file,await file.text());
     renderProjectFiles();event.target.value="";
-    if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.spk")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".spk"))||projectFiles[0];const companion=projectFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===projectPath(main).replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".spc"));if(companion)spcSource=projectContents.get(companion)||"";await loadProjectFile(main);}
+    if(projectFiles.length){hist.textContent="[Opened project folder with "+projectFiles.length+" files]\\n";const main=projectFiles.find(file=>file.name.toLowerCase()==="main.zy")||projectFiles.find(file=>file.name.toLowerCase().endsWith(".zy"))||projectFiles[0];const companion=projectFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===projectPath(main).replace(/\.[^.]+$/,"").toLowerCase()&&file.name.toLowerCase().endsWith(".zyc"));if(companion)zycSource=projectContents.get(companion)||"";await loadProjectFile(main);}
     else log("[The selected folder is empty.]");
   });
 
@@ -303,38 +303,38 @@
     syncActiveFile();
     const activePath=activeFile?projectPath(activeFile):currentName;
     const basePath=activePath.replace(/\.[^.]+$/,"").toLowerCase();
-    const sparkFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="spk");
-    const styleFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="spc");
-    let spk=currentKind==="spk"?readSource():"";
-    if(!spk){
-      const matching=sparkFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===basePath);
-      const fallback=sparkFiles.find(file=>file.name.toLowerCase()==="main.spk")||sparkFiles[0];
-      if(matching||fallback)spk=projectFileText(matching||fallback);
+    const zyraFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="zy");
+    const styleFiles=projectFiles.filter(file=>file.name.split(".").pop().toLowerCase()==="zyc");
+    let zy=currentKind==="zy"?readSource():"";
+    if(!zy){
+      const matching=zyraFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===basePath);
+      const fallback=zyraFiles.find(file=>file.name.toLowerCase()==="main.zy")||zyraFiles[0];
+      if(matching||fallback)zy=projectFileText(matching||fallback);
     }
-    let spc=currentKind==="spc"?readSource():"";
-    if(!spc){
+    let zyc=currentKind==="zyc"?readSource():"";
+    if(!zyc){
       const matching=styleFiles.find(file=>projectPath(file).replace(/\.[^.]+$/,"").toLowerCase()===basePath);
-      if(matching||styleFiles[0])spc=projectFileText(matching||styleFiles[0]);
+      if(matching||styleFiles[0])zyc=projectFileText(matching||styleFiles[0]);
     }
-    return {spk,spc};
+    return {zy,zyc};
   }
   async function getProjectScripts(){const scripts=[];for(const file of projectFiles){const ext=file.name.split(".").pop().toLowerCase();if(ext!=="js"&&ext!=="mjs")continue;const codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);scripts.push({path:projectPath(file),type:ext==="mjs"?"module":"classic",code:codeText});}scripts.sort((a,b)=>a.path.localeCompare(b.path));return scripts;}
-  async function getProjectModules(){const modules={};for(const file of projectFiles){if(file.name.split(".").pop().toLowerCase()!=="spk")continue;const path=projectPath(file),codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);modules[path]=codeText;}return modules;}
-  function compileSPCCSS(source){
+  async function getProjectModules(){const modules={};for(const file of projectFiles){if(file.name.split(".").pop().toLowerCase()!=="zy")continue;const path=projectPath(file),codeText=file===activeFile?readSource():(projectContents.has(file)?projectContents.get(file):await file.text());projectContents.set(file,codeText);modules[path]=codeText;}return modules;}
+  function compileZYCCSS(source){
     if(!source)return "";
-    const doc=document.implementation.createHTMLDocument("SPC export");
-    const result=SparkSPC.apply(doc,source);
+    const doc=document.implementation.createHTMLDocument("ZYC export");
+    const result=ZyraZYC.apply(doc,source);
     return result.css||"";
   }
-  async function buildWebsiteHTML(source,spcCss,scripts=[],modules={}){
-    const coreResponse=await fetch(new URL("spark-core.js",document.baseURI));
-    if(!coreResponse.ok)throw new Error("Could not load Spark runtime ("+coreResponse.status+").");
+  async function buildWebsiteHTML(source,zycCss,scripts=[],modules={}){
+    const coreResponse=await fetch(new URL("zyra-core.js",document.baseURI));
+    if(!coreResponse.ok)throw new Error("Could not load Zyra runtime ("+coreResponse.status+").");
     const coreCode=await coreResponse.text();
     const runtime=String.raw`(function(){
       const source=__SPARK_SOURCE__,moduleSources=__SPARK_MODULES__;
       let stopped=false,engine=null;
-      window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="spark:stop")stopped=true;});
-      window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:event.message},"*");});
+      window.addEventListener("message",event=>{if(event.source===window.parent&&event.data?.type==="zyra:stop")stopped=true;});
+      window.addEventListener("error",event=>{if(window.parent!==window)window.parent.postMessage({type:"zyra:error",message:event.message},"*");});
       const root=document.body;let stack=[root],last=null,tabContexts=[];
       document.body.style.cssText="margin:0;padding:24px;min-height:100vh;box-sizing:border-box;font-family:system-ui,Arial,sans-serif";
       function draw({what,value,id,url,action,property,name,bind,options=[]}){
@@ -343,7 +343,7 @@
         if(what==="title"||what==="window"){document.title=value;return;}
         if(what==="background"){root.style.background=value;return;}
         if(what==="container"||what==="component"){
-          if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.sparkComponent=value;parent.append(box);stack.push(box);last=box;}
+          if(action==="start"){const box=document.createElement("div");box.style.cssText="padding:16px;margin:12px 0;border:1px solid #ccd2dc;border-radius:12px";if(what==="component")box.dataset.zyraComponent=value;parent.append(box);stack.push(box);last=box;}
           else if(stack.length>1)stack.pop();return;
         }
         if(what==="modal"){
@@ -369,15 +369,15 @@
         else if(what==="link"){el=document.createElement("a");el.href=url;el.textContent=value;el.target="_blank";el.rel="noopener noreferrer";}
         else if(what==="input"){el=document.createElement("input");el.placeholder=value;el.type="text";}
         else if(what==="icon"){el=document.createElement("span");const icons={send:"➤",search:"⌕",home:"⌂",heart:"♥",star:"★",check:"✓",plus:"+",close:"×",settings:"⚙",user:"●",menu:"☰",arrow:"→"};el.textContent=icons[String(value).toLowerCase()]||String(value);el.setAttribute("aria-label",String(value));}
-        else if(what==="checkbox"||what==="radio"){el=document.createElement("label");el.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=document.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.sparkInput=name;el.append(control,document.createTextNode(value));}
-        else if(what==="dropdown"){el=document.createElement("label");el.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=document.createElement("span");caption.textContent=value;const select=document.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=document.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.sparkInput=name;el.append(caption,select);}
+        else if(what==="checkbox"||what==="radio"){el=document.createElement("label");el.style.cssText="display:inline-flex;align-items:center;gap:8px;margin:6px 10px 6px 0";const control=document.createElement("input");control.type=what;control.style.accentColor="#8b5cf6";if(name)control.dataset.zyraInput=name;el.append(control,document.createTextNode(value));}
+        else if(what==="dropdown"){el=document.createElement("label");el.style.cssText="display:flex;flex-direction:column;gap:6px;margin:10px 0";const caption=document.createElement("span");caption.textContent=value;const select=document.createElement("select");select.style.cssText="padding:9px;border:1px solid #aaa;border-radius:7px;background:white;color:#171717";options.forEach(option=>{const entry=document.createElement("option");entry.value=option;entry.textContent=option;select.append(entry);});if(name)select.dataset.zyraInput=name;el.append(caption,select);}
         else return;
         if(!["image","link","input","icon","checkbox","radio","dropdown"].includes(what))el.textContent=value;
         if(what==="button"){el.type="button";el.style.cssText="padding:10px 18px;margin:6px 0;border:0;border-radius:7px;background:#7c3aed;color:white;cursor:pointer";}
-        if(id!==undefined)el.dataset.sparkId=String(id);
-        if(name){el.id=name;el.dataset.sparkName=name;}
-        if(bind)el.dataset.sparkBind=bind;
-        if(what==="input"&&name)el.dataset.sparkInput=name;
+        if(id!==undefined)el.dataset.zyraId=String(id);
+        if(name){el.id=name;el.dataset.zyraName=name;}
+        if(bind)el.dataset.zyraBind=bind;
+        if(what==="input"&&name)el.dataset.zyraInput=name;
         parent.append(el);last=el;
       }
       function parentCall(type,payload){
@@ -391,19 +391,19 @@
       }
       async function proxiedRequest(url,options={}){
         if(window.parent===window)return fetch(url,{...options,credentials:options.credentials||"same-origin"});
-        const result=await parentCall("spark:request",{url:String(url),options});
+        const result=await parentCall("zyra:request",{url:String(url),options});
         const data=result.response||{};
         return {ok:data.ok,status:data.status,text:async()=>data.body||"",json:async()=>JSON.parse(data.body||"null")};
       }
       async function storage(action,kind,key,value){
-        if(window.parent!==window){const result=await parentCall("spark:storage",{action,kind,key,value});return result.value;}
+        if(window.parent!==window){const result=await parentCall("zyra:storage",{action,kind,key,value});return result.value;}
         const store=kind==="session"?sessionStorage:localStorage;
         if(action==="set"){store.setItem(key,JSON.stringify(value));return value;}
         if(action==="get"){const raw=store.getItem(key);return raw===null?null:JSON.parse(raw);}
         if(action==="remove"){store.removeItem(key);return null;}
       }
       async function copy(text){
-        if(window.parent!==window){await parentCall("spark:clipboard",{value:text});return true;}
+        if(window.parent!==window){await parentCall("zyra:clipboard",{value:text});return true;}
         await navigator.clipboard.writeText(text);return true;
       }
       function readFile(){
@@ -411,34 +411,34 @@
       }
       function writeFile(name,content){
         const blob=new Blob([content],{type:"text/plain;charset=utf-8"}),url=URL.createObjectURL(blob),link=document.createElement("a");
-        link.href=url;link.download=name||"spark-export.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);return true;
+        link.href=url;link.download=name||"zyra-export.txt";link.click();setTimeout(()=>URL.revokeObjectURL(url),1500);return true;
       }
       const host={
-        ...createSparkActions(document,window),
-        print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},
+        ...createZyraActions(document,window),
+        print:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"zyra:print",value:String(value)},"*");},
         ask:question=>new Promise(resolve=>{const box=askBox(document,stack[stack.length-1],question,answer=>{box.remove();resolve(answer!==""&&!Number.isNaN(Number(answer))?Number(answer):answer);});}),
         draw,
-        ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="spark:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"spark:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Spark AI request failed.");return data.answer;},
+        ai:async prompt=>{if(window.parent!==window){const id=Math.random().toString(36).slice(2);return await new Promise((resolve,reject)=>{const receive=event=>{if(event.source!==window.parent||event.data?.type!=="zyra:ai-result"||event.data.id!==id)return;window.removeEventListener("message",receive);event.data.error?reject(new Error(event.data.error)):resolve(event.data.answer);};window.addEventListener("message",receive);window.parent.postMessage({type:"zyra:ai",id,prompt:String(prompt)},"*");});}const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:String(prompt)})});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"Zyra AI request failed.");return data.answer;},
         request:proxiedRequest,storage,clipboard:copy,readFile,writeFile,
         importSource:async path=>{if(Object.prototype.hasOwnProperty.call(moduleSources,path))return moduleSources[path];const response=await fetch(path);if(!response.ok)throw new Error("Could not load module "+path+" ("+response.status+").");return await response.text();},
-        updateState:(name,value)=>document.querySelectorAll("[data-spark-bind]").forEach(el=>{if(el.dataset.sparkBind===name){if(el.matches("input,select,textarea"))el.value=String(value);else el.textContent=String(value);}}),
+        updateState:(name,value)=>document.querySelectorAll("[data-zyra-bind]").forEach(el=>{if(el.dataset.zyraBind===name){if(el.matches("input,select,textarea"))el.value=String(value);else el.textContent=String(value);}}),
         shouldStop:()=>stopped
       };
-      SparkCore.execute(source,host).then(async result=>{
+      ZyraCore.execute(source,host).then(async result=>{
         engine=result;
-        document.addEventListener("click",event=>{const el=event.target.closest("[data-spark-id]");if(el&&engine)engine.runClick(Number(el.dataset.sparkId)).catch(error=>console.error(error));});
-        document.addEventListener("input",event=>{const el=event.target.closest("[data-spark-input]");if(el&&engine){const value=el.type==="checkbox"||el.type==="radio"?el.checked:el.value;engine.runInput(el.dataset.sparkInput,value).catch(error=>console.error(error));}});
+        document.addEventListener("click",event=>{const el=event.target.closest("[data-zyra-id]");if(el&&engine)engine.runClick(Number(el.dataset.zyraId)).catch(error=>console.error(error));});
+        document.addEventListener("input",event=>{const el=event.target.closest("[data-zyra-input]");if(el&&engine){const value=el.type==="checkbox"||el.type==="radio"?el.checked:el.value;engine.runInput(el.dataset.zyraInput,value).catch(error=>console.error(error));}});
         document.addEventListener("keydown",event=>{if(engine)engine.runKey(event.key).catch(error=>console.error(error));});
-        window.Spark={version:"1.1",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"spark:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};
-        window.dispatchEvent(new CustomEvent("spark:ready",{detail:{version:"1.1"}}));
+        window.Zyra={version:"1.1",ready:true,log:value=>{console.log(value);if(window.parent!==window)window.parent.postMessage({type:"zyra:print",value:String(value)},"*");},onReady:callback=>{if(typeof callback==="function")callback();}};
+        window.dispatchEvent(new CustomEvent("zyra:ready",{detail:{version:"1.1"}}));
         for(const item of __SPARK_SCRIPTS__){await new Promise(resolve=>{const script=document.createElement("script");if(item.type==="module")script.type="module";if(item.src){script.src=item.src;script.async=false;}else script.textContent=item.code;script.onload=resolve;script.onerror=()=>{console.error("JavaScript file failed: "+item.path);resolve();};document.body.append(script);if(!item.src&&item.type!=="module")resolve();});}
-      }).catch(error=>{const pre=document.createElement("pre");pre.textContent="Spark error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"spark:error",message:error.message},"*");console.error(error);});
+      }).catch(error=>{const pre=document.createElement("pre");pre.textContent="Zyra error: "+error.message;root.append(pre);if(window.parent!==window)window.parent.postMessage({type:"zyra:error",message:error.message},"*");console.error(error);});
     })();`;
     const safeScripts=JSON.stringify(scripts).replace(/</g,"\\u003c");
     const safeModules=JSON.stringify(modules).replace(/</g,"\\u003c");
-    const boot=askBox.toString()+";"+createSparkActions.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts).replace("__SPARK_MODULES__",()=>safeModules);
+    const boot=askBox.toString()+";"+createZyraActions.toString()+";"+runtime.replace("__SPARK_SOURCE__",()=>JSON.stringify(source)).replace("__SPARK_SCRIPTS__",()=>safeScripts).replace("__SPARK_MODULES__",()=>safeModules);
     const safeCore=coreCode.split("</script").join("<\\/script"),safeBoot=boot.split("</script").join("<\\/script");
-    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spark Website</title><style>body{color:#222}img{max-width:100%;height:auto}input,select{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+spcCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Zyra Website</title><style>body{color:#222}img{max-width:100%;height:auto}input,select{padding:10px;border:1px solid #aaa;border-radius:6px}a{color:#2563eb}</style><style>'+zycCss+'</style></head><body><script>'+safeCore+'</script><script>'+safeBoot+'</script></body></html>';
   }
   function downloadBlob(blob,name){
     const url=URL.createObjectURL(blob),a=document.createElement("a");
@@ -462,44 +462,44 @@
     const centralSize=central.reduce((n,x)=>n+x.length,0),end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(centralSize),...u32(offset),...u16(0)]);
     return new Blob([...local,...central,end],{type:"application/zip"});
   }
-  function projectExportName(){return currentName.replace(/\.[^.]+$/,"")||"spark-project";}
-  async function collectProjectFiles(spk,spc,html,css){
+  function projectExportName(){return currentName.replace(/\.[^.]+$/,"")||"zyra-project";}
+  async function collectProjectFiles(zy,zyc,html,css){
     const files=[],seen=new Set(),base=projectExportName();
     for(const file of projectFiles){
       const path=projectPath(file);if(!path||seen.has(path))continue;seen.add(path);
       const content=file===activeFile?readSource():projectContents.get(file);
       files.push({name:path,bytes:content!==undefined?new TextEncoder().encode(content):new Uint8Array(await file.arrayBuffer())});
     }
-    if(currentKind==="spk"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spk)});
-    if(currentKind==="spc"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(spc)});
-    if(spc&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spc"))files.push({name:base+".spc",bytes:new TextEncoder().encode(spc)});
-    if(spk&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".spk"))files.push({name:base+".spk",bytes:new TextEncoder().encode(spk)});
+    if(currentKind==="zy"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(zy)});
+    if(currentKind==="zyc"&&!seen.has(currentName))files.push({name:currentName,bytes:new TextEncoder().encode(zyc)});
+    if(zyc&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".zyc"))files.push({name:base+".zyc",bytes:new TextEncoder().encode(zyc)});
+    if(zy&&!Array.from(seen).some(path=>path.toLowerCase()===base.toLowerCase()+".zy"))files.push({name:base+".zy",bytes:new TextEncoder().encode(zy)});
     files.push({name:"index.html",bytes:new TextEncoder().encode(html)});
     files.push({name:"styles.css",bytes:new TextEncoder().encode(css)});
     return files;
   }
   async function exportChoice(choice){
-    const {spk,spc}=getProjectSources(),base=projectExportName();
+    const {zy,zyc}=getProjectSources(),base=projectExportName();
     if(choice==="html"){
-      if(!spk){log("[Open a .spk file to export HTML.]");return;}
-      const css=compileSPCCSS(spc),scripts=await getProjectScripts(),modules=await getProjectModules(),html=await buildWebsiteHTML(spk,css,scripts,modules);
+      if(!zy){log("[Open a .zy file to export HTML.]");return;}
+      const css=compileZYCCSS(zyc),scripts=await getProjectScripts(),modules=await getProjectModules(),html=await buildWebsiteHTML(zy,css,scripts,modules);
       downloadBlob(new Blob([html],{type:"text/html;charset=utf-8"}),base+".html");
       log("[Exported "+base+".html]");return;
     }
     if(choice==="css"){
-      if(!spc){log("[Open a .spc file or a project containing one to export CSS.]");return;}
-      const css=compileSPCCSS(spc);
+      if(!zyc){log("[Open a .zyc file or a project containing one to export CSS.]");return;}
+      const css=compileZYCCSS(zyc);
       downloadBlob(new Blob([css],{type:"text/css;charset=utf-8"}),base+".css");
       log("[Exported "+base+".css]");return;
     }
-    if(!spk||!spc){log("[Exporting both requires a matching .spk and .spc file.]");return;}
-    const css=compileSPCCSS(spc),scripts=await getProjectScripts(),modules=await getProjectModules(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=await buildWebsiteHTML(spk,css,runtimeScripts,modules);
+    if(!zy||!zyc){log("[Exporting both requires a matching .zy and .zyc file.]");return;}
+    const css=compileZYCCSS(zyc),scripts=await getProjectScripts(),modules=await getProjectModules(),runtimeScripts=scripts.map(({path,type})=>({path,type,src:path})),html=await buildWebsiteHTML(zy,css,runtimeScripts,modules);
     let folderRequest=null;
     if(choice==="folder"&&window.showDirectoryPicker){
       try{folderRequest=window.showDirectoryPicker({mode:"readwrite"});}
       catch(error){log("[Folder export unavailable; downloading a ZIP instead.]");}
     }
-    const files=await collectProjectFiles(spk,spc,html,css);
+    const files=await collectProjectFiles(zy,zyc,html,css);
     if(folderRequest){
       try{
         const root=await folderRequest;
@@ -516,9 +516,9 @@
     log("[Exported project ZIP with "+files.length+" files.]");
   }
   function openExportModal(){
-    const modal=$("exportModal"),{spk,spc}=getProjectSources();
-    $("exportHtml").disabled=!spk;$("exportCss").disabled=!spc;
-    $("exportZip").disabled=!(spk&&spc);$("exportFolder").disabled=!(spk&&spc);
+    const modal=$("exportModal"),{zy,zyc}=getProjectSources();
+    $("exportHtml").disabled=!zy;$("exportCss").disabled=!zyc;
+    $("exportZip").disabled=!(zy&&zyc);$("exportFolder").disabled=!(zy&&zyc);
     modal.hidden=false;document.body.classList.add("export-open");
     $("closeExport").focus();
   }
@@ -540,10 +540,10 @@
       if(permission!=="granted")permission=await projectDirectoryHandle.requestPermission({mode:"readwrite"});
       if(permission!=="granted"){log("[Folder permission was not granted. Nothing was saved.]");return;}
 
-      // New SPK files are added to the project when first saved.
+      // New ZY files are added to the project when first saved.
       if(!activeFile){
         const virtualFile=new File([readSource()],currentName,{type:"text/plain"});
-        Object.defineProperty(virtualFile,"sparkPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});
+        Object.defineProperty(virtualFile,"zyraPath",{value:activeFolder?activeFolder+"/"+currentName:currentName,configurable:true});
         projectFiles.push(virtualFile);activeFile=virtualFile;
       }
       if(currentSupported)projectContents.set(activeFile,readSource());
@@ -593,30 +593,30 @@
   async function terminalCommand(value){
     const command=value.trim();
     if(!command)return;
-    const [first,second="",...rest]=command.toLowerCase().split(/\s+/),spk=first==="spk";
-    if(/^\/?(help|clear|cls|run|stop)$/.test(first)||spk){
-      const action=spk?second:first.replace("/","");
+    const [first,second="",...rest]=command.toLowerCase().split(/\s+/),zy=first==="zy";
+    if(/^\/?(help|clear|cls|run|stop)$/.test(first)||zy){
+      const action=zy?second:first.replace("/","");
       if(action==="clear"||action==="cls"){hist.textContent="";return;}
       log("> "+command);
-      if(action==="help")log("Spark Terminal commands:\n  spk start [file.spk]  Run your program\n  spk finish            Stop the running program\n  spk stop              Same as spk finish\n  clear                 Clear the terminal");
+      if(action==="help")log("Zyra Terminal commands:\n  zy start [file.zy]  Run your program\n  zy finish            Stop the running program\n  zy stop              Same as zy finish\n  clear                 Clear the terminal");
       else if(action==="start"||action==="run"){
         const name=rest.join(" ");
         if(name&&name!==currentName.toLowerCase())log("Could not find "+name+". Use Open to load it first.");
         else await run(true);
-      }else if(action==="stop"||action==="finish"){stop();log("[Spark program stopped]");}
-      else log("Usage: spk start [file.spk]  |  spk finish  |  spk stop");
+      }else if(action==="stop"||action==="finish"){stop();log("[Zyra program stopped]");}
+      else log("Usage: zy start [file.zy]  |  zy finish  |  zy stop");
       return;
     }
     log("> "+command);
     try{
-      const result=await SparkCore.execute(command,{...createSparkActions(document,window),print:log,ask,draw,ai:requestAI,shouldStop:()=>false},terminalSession);
+      const result=await ZyraCore.execute(command,{...createZyraActions(document,window),print:log,ask,draw,ai:requestAI,shouldStop:()=>false},terminalSession);
       terminalEngine=result;
     }catch(error){log("Error: "+error.message);}
   }
   terminal.addEventListener("keydown",event=>{
     if(event.ctrlKey&&event.key.toLowerCase()==="c"&&terminal.selectionStart===terminal.selectionEnd){event.preventDefault();stop();terminal.value="";log("^C");return;}
     if(event.key!=="Enter")return;event.preventDefault();const value=terminal.value;terminal.value="";
-    if(waitingForInput&&/^spk\s+(stop|finish)\s*$/i.test(value.trim())){stop();log("[Spark program stopped]");}
+    if(waitingForInput&&/^zy\s+(stop|finish)\s*$/i.test(value.trim())){stop();log("[Zyra program stopped]");}
     else if(waitingForInput){log(value);const resolve=waitingForInput;waitingForInput=null;ps.textContent=">";ps.textContent=">";resolve(value!==""&&!Number.isNaN(Number(value))?Number(value):value);}
     else terminalCommand(value);
   });
@@ -625,32 +625,32 @@
   const docs = [
     ['print', 'Shows words or a value in the terminal.', 'print "hello"\nprint 2 + 3'],
     ['ask', 'Asks a question and waits for an answer. Store the answer in a variable.', 'var name = ask "your name?"\nprint name'],
-    ['ai', 'Sends a prompt to Spark AI and returns its response. Requires AI settings on the Spark server.', 'let answer = ai("Explain gravity simply")\nprint answer'],
-    ['AI provider setup', 'Configure the Spark server with Groq or Gemini. In Render, open your Spark server service, choose Environment, and add the variables below. Save changes and wait for the service to redeploy. Never put API keys in Spark code, browser code, exported HTML, or GitHub.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['ai', 'Sends a prompt to Zyra AI and returns its response. Requires AI settings on the Zyra server.', 'let answer = ai("Explain gravity simply")\nprint answer'],
+    ['AI provider setup', 'Configure the Zyra server with Groq or Gemini. In Render, open your Zyra server service, choose Environment, and add the variables below. Save changes and wait for the service to redeploy. Never put API keys in Zyra code, browser code, exported HTML, or GitHub.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
     ['Find an AI model', 'For Groq, open Groq Console and go to Models or the model list. Choose a model that supports text generation or chat completions, then copy its exact model ID into AI_MODEL. Do not choose text-to-speech, transcription, or audio-only models for ai(). Example text model ID: openai/gpt-oss-120b. Model availability can change.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b'],
-    ['Groq setup', 'Create a Groq API key in Groq Console. In the Spark server environment, set AI_PROVIDER to groq, AI_MODEL to a text-generation model ID, and GROQ_API_KEY to your private key. Keep the key secret. Example model ID shown below; check Groq Console to confirm it is currently available to your account.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
-    ['Gemini setup', 'Create a Gemini API key in Google AI Studio. In the Spark server environment, set AI_PROVIDER to gemini, AI_MODEL to a Gemini model ID available to your account, and GEMINI_API_KEY to your private key. Do not set the Groq provider at the same time.', 'AI_PROVIDER=gemini\nAI_MODEL=your-gemini-model-id\nGEMINI_API_KEY=your-private-key'],
-    ["JavaScript project files","Add .js files for regular browser JavaScript and .mjs files for JavaScript modules. Spark renders the .spk page first, then runs project scripts in alphabetical folder-path order. JavaScript files are bundled into generated websites and their original files are preserved in ZIP and folder exports. .cjs files are preserved as source but are not run in a browser.","// main.js\nSpark.onReady(() => {\n  document.querySelector(\"h1\")?.addEventListener(\"click\", () => {\n    Spark.log(\"Heading clicked!\");\n  });\n});"],
-    ['Where AI settings go', 'AI provider settings are server environment variables, not Spark language commands. In Render, open the Spark server service, go to Environment, add or update the variables, and save. The server restarts or redeploys to apply them. A developer running their own Spark server can set the same variables in their local server environment.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
-    ['AI key safety', 'Never share an API key, paste it into Spark code, commit it to GitHub, or include it in an exported website. Keep it in the server environment. The hosted Spark server uses the key configured by its operator; this setup does not give every Studio user a separate personal key.', 'GROQ_API_KEY=keep-this-private'],
+    ['Groq setup', 'Create a Groq API key in Groq Console. In the Zyra server environment, set AI_PROVIDER to groq, AI_MODEL to a text-generation model ID, and GROQ_API_KEY to your private key. Keep the key secret. Example model ID shown below; check Groq Console to confirm it is currently available to your account.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['Gemini setup', 'Create a Gemini API key in Google AI Studio. In the Zyra server environment, set AI_PROVIDER to gemini, AI_MODEL to a Gemini model ID available to your account, and GEMINI_API_KEY to your private key. Do not set the Groq provider at the same time.', 'AI_PROVIDER=gemini\nAI_MODEL=your-gemini-model-id\nGEMINI_API_KEY=your-private-key'],
+    ["JavaScript project files","Add .js files for regular browser JavaScript and .mjs files for JavaScript modules. Zyra renders the .zy page first, then runs project scripts in alphabetical folder-path order. JavaScript files are bundled into generated websites and their original files are preserved in ZIP and folder exports. .cjs files are preserved as source but are not run in a browser.","// main.js\nZyra.onReady(() => {\n  document.querySelector(\"h1\")?.addEventListener(\"click\", () => {\n    Zyra.log(\"Heading clicked!\");\n  });\n});"],
+    ['Where AI settings go', 'AI provider settings are server environment variables, not Zyra language commands. In Render, open the Zyra server service, go to Environment, add or update the variables, and save. The server restarts or redeploys to apply them. A developer running their own Zyra server can set the same variables in their local server environment.', 'AI_PROVIDER=groq\nAI_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=your-private-key'],
+    ['AI key safety', 'Never share an API key, paste it into Zyra code, commit it to GitHub, or include it in an exported website. Keep it in the server environment. The hosted Zyra server uses the key configured by its operator; this setup does not give every Studio user a separate personal key.', 'GROQ_API_KEY=keep-this-private'],
     ['let / var', 'Creates a variable to save information. You can update it later.', 'let score = 0\nscore = score + 1\nprint score'],
     ['if / else', 'Runs different code depending on whether a condition is true.', 'if score is 1 {\n  print "one"\n} else if score is 2 {\n  print "two"\n} else {\n  print "other"\n}'],
-    ['is / !is', 'Compares values. Spark also supports ==, !=, <, >, <=, and >=.', 'if name !is "sam" {\n  print "hi stranger"\n}'],
+    ['is / !is', 'Compares values. Zyra also supports ==, !=, <, >, <=, and >=.', 'if name !is "sam" {\n  print "hi stranger"\n}'],
     ['and / or / not', 'Combines or reverses conditions. ! also means not.', 'if score > 1 and not (score > 5) {\n  print "ok"\n}'],
     ['repeat', 'Repeats a block a set number of times.', 'repeat 3 {\n  print "again"\n}'],
     ['while', 'Repeats a block while its condition stays true.', 'var n = 3\nwhile n > 0 {\n  print n\n  n = n - 1\n}'],
     ['func / return', 'Creates your own reusable command (function). return sends a value back.', 'func double(x) {\n  return x * 2\n}\nprint double(4)'],
     ['math', 'Use +, -, *, /, and % for addition, subtraction, multiplication, division, and remainder.', 'print (2 + 3) * 4 / 2 % 3'],
-    ['# comment', 'A note for humans. Spark ignores comment lines.', '# this is my game'],
+    ['# comment', 'A note for humans. Zyra ignores comment lines.', '# this is my game'],
     ['window', 'Sets the title of the app-style preview window.', 'window "My App"'],
-    ['page', 'Starts a webpage in the live preview. Put page content commands after it.', 'page "My Website";\ntitle "Welcome!";\nheading "Hello world!";\ntext "My first Spark webpage.";'],
+    ['page', 'Starts a webpage in the live preview. Put page content commands after it.', 'page "My Website";\ntitle "Welcome!";\nheading "Hello world!";\ntext "My first Zyra webpage.";'],
     ['title', 'Sets the webpage or preview title.', 'title "My Website"'],
     ['image', 'Displays an image using its URL.', 'image "https://example.com/photo.png"'],
     ['link', 'Creates a clickable link.', 'link "Visit Google" "https://google.com"'],
     ['input', 'Adds a text input field to the webpage.', 'input "Enter your name"'],
     ['container', 'Groups webpage elements inside a bordered box.', 'container {\n  heading "Inside a box"\n  text "Grouped content"\n}'],
     ['style', 'Changes the last created element using a CSS property and value.', 'button "Blue button" { print "Blue" }\nstyle "background" "blue"'],
-    ['on click', 'Runs Spark code when the last created element is clicked.', 'button "Click me" { }\non click {\n  print "You clicked it!"\n}'],
+    ['on click', 'Runs Zyra code when the last created element is clicked.', 'button "Click me" { }\non click {\n  print "You clicked it!"\n}'],
     ['background', 'Changes the preview or webpage background color.', 'background "black"'],
     ['color', 'Changes the text color of the last element.', 'heading "Hi"\ncolor "purple"'],
     ['size', 'Sets the text size of the last element.', 'text "Big"\nsize 30'],
@@ -679,41 +679,41 @@
     [    "push", "Adds a value to the end of an array.", "push scores 40"],
     [    "remove", "Removes an array item by its zero-based index.", "remove scores 0"],
     [    "object", "Creates an object with named properties. Read properties with dot notation.", "object user {\n  name: \"Ada\",\n  role: \"Developer\"\n}\nprint user.name"],
-    [    "json.parse / json.stringify", "Converts JSON text into Spark data, or converts Spark data into JSON text.", "let data = json.parse(\"{\\\"ready\\\":true}\")\nlet saved = json.stringify(data)"],
+    [    "json.parse / json.stringify", "Converts JSON text into Zyra data, or converts Zyra data into JSON text.", "let data = json.parse(\"{\\\"ready\\\":true}\")\nlet saved = json.stringify(data)"],
     [    "storage.set / storage.get / storage.remove", "Saves structured values in browser local storage, reads them later, or removes a saved key.", "storage.set \"theme\" \"dark\"\nlet theme = storage.get(\"theme\")\nstorage.remove \"theme\""],
     [    "session.set / session.get / session.remove", "Uses session storage, which is cleared when the browser session ends.", "session.set \"draft\" \"hello\"\nlet draft = session.get(\"draft\")"],
     [    "file.read", "Opens a file picker and returns the selected file's text. Returns null if no file is selected.", "let contents = await file.read()"],
-    [    "file.write", "Downloads a text file with the supplied name and contents.", "file.write \"notes.txt\" \"Hello from Spark!\""],
-    [    "clipboard.copy", "Copies text to the clipboard. Browser permission and a secure context may be required.", "clipboard.copy \"Copied from Spark\""],
+    [    "file.write", "Downloads a text file with the supplied name and contents.", "file.write \"notes.txt\" \"Hello from Zyra!\""],
+    [    "clipboard.copy", "Copies text to the clipboard. Browser permission and a secure context may be required.", "clipboard.copy \"Copied from Zyra\""],
     [    "fetch", "Makes an HTTP request and returns parsed JSON when possible, otherwise text. CORS rules still apply.", "let result = await fetch(\"https://example.com/data\")"],
     [    "get", "Sends an HTTP GET request and returns parsed JSON when possible, otherwise text.", "let profile = await get(\"/api/me\")"],
     [    "post", "Sends JSON using an HTTP POST request and returns parsed JSON when possible, otherwise text.", "let result = await post(\"/api/example\", {name: \"Ada\"})"],
-    [    "header", "Adds a default header to later Spark HTTP requests.", "header \"Authorization\" \"Bearer YOUR_TOKEN\"\nlet data = await get(\"/api/private\")"],
+    [    "header", "Adds a default header to later Zyra HTTP requests.", "header \"Authorization\" \"Bearer YOUR_TOKEN\"\nlet data = await get(\"/api/private\")"],
     [    "await", "Waits for an asynchronous operation, such as an HTTP request or file read, before continuing.", "let result = await get(\"/api/data\")\nprint result"],
     [    "try / catch", "Handles errors without stopping the rest of the program. The catch variable contains the error message.", "try {\n  let data = await get(\"/api/data\")\n} catch error {\n  print error\n}"],
     [    "websocket.connect", "Opens a WebSocket connection. The returned socket supports browser WebSocket properties and methods such as send() and close().", "let socket = websocket.connect(\"wss://example.com/socket\")\nsocket.send(\"hello\")"],
     [    "url.get", "Reads a query parameter from the current page URL.", "let invite = url.get(\"invite\")"],
-    [    "auth.login", "Signs in with the Spark server account API. Provide an email and password; the server sets a secure session cookie.", "let result = await auth.login(\"you@example.com\", \"your-password\")"],
-    [    "auth.signup", "Creates an account through the Spark server account API.", "let result = await auth.signup(\"username\", \"you@example.com\", \"your-password\")"],
-    [    "auth.logout / auth.me", "Signs out of the current Spark session, or retrieves the signed-in user.", "let current = await auth.me()\nlet result = await auth.logout()"],
-    [    "import", "Loads another .spk file from the project and runs it in the same program scope. Imported files are included in project preview and exports.", "import \"helpers.spk\""],
-    ["alert","Shows a browser alert message. Usually place it inside a button block or an on click handler so it appears after a user action.","button \"Show message\" {\n  alert(\"Hello from Spark!\")\n}"],
+    [    "auth.login", "Signs in with the Zyra server account API. Provide an email and password; the server sets a secure session cookie.", "let result = await auth.login(\"you@example.com\", \"your-password\")"],
+    [    "auth.signup", "Creates an account through the Zyra server account API.", "let result = await auth.signup(\"username\", \"you@example.com\", \"your-password\")"],
+    [    "auth.logout / auth.me", "Signs out of the current Zyra session, or retrieves the signed-in user.", "let current = await auth.me()\nlet result = await auth.logout()"],
+    [    "import", "Loads another .zy file from the project and runs it in the same program scope. Imported files are included in project preview and exports.", "import \"helpers.zy\""],
+    ["alert","Shows a browser alert message. Usually place it inside a button block or an on click handler so it appears after a user action.","button \"Show message\" {\n  alert(\"Hello from Zyra!\")\n}"],
     ["confirm","Shows a yes-or-no confirmation dialog and returns true when the visitor confirms. Use the result in an if statement.","button \"Continue\" {\n  if confirm(\"Continue?\") {\n    print \"Continuing\"\n  } else {\n    print \"Cancelled\"\n  }\n}"],
-    ["focus","Moves keyboard focus to an element by its ID or CSS selector. Name inputs with as so Spark can find them.","input \"Your name\" as \"username\"\nbutton \"Focus name\" {\n  focus(\"username\")\n}"],
+    ["focus","Moves keyboard focus to an element by its ID or CSS selector. Name inputs with as so Zyra can find them.","input \"Your name\" as \"username\"\nbutton \"Focus name\" {\n  focus(\"username\")\n}"],
     ["enable","Enables a form control by its ID or CSS selector. Works with named inputs, checkboxes, radios, and dropdowns.","input \"Your name\" as \"username\"\nbutton \"Enable name field\" {\n  enable(\"username\")\n}"],
     ["disable","Disables a form control by its ID or CSS selector. Works with named inputs, checkboxes, radios, and dropdowns.","input \"Your name\" as \"username\"\nbutton \"Disable name field\" {\n  disable(\"username\")\n}"],
     ["navigate","Navigates the current page to a URL or a page path. Use it inside a button or on click handler for user-triggered navigation.","button \"Open About\" {\n  navigate(\"/about\")\n}"],
     ["reload","Reloads the current page. Usually call it from a button block or on click handler.","button \"Reload page\" {\n  reload()\n}"],
     ["back","Goes to the previous page in the browser history.","button \"Go back\" {\n  back()\n}"],
     ["forward","Goes to the next page in the browser history, when one is available.","button \"Go forward\" {\n  forward()\n}"],
-    ["length","Returns the number of characters in a string or the number of items in an array.","let word = \"Spark\"\nprint length(word)"],
+    ["length","Returns the number of characters in a string or the number of items in an array.","let word = \"Zyra\"\nprint length(word)"],
     ["split","Splits text into an array wherever the separator appears.","let colors = split(\"red,green,blue\", \",\")\nprint colors[0]"],
     ["math.round","Rounds a number to the nearest whole number.","print math.round(4.6)"],
     ["math.floor","Rounds a number down to the nearest whole number.","print math.floor(4.9)"],
     ["math.random","Returns a random whole number from the inclusive range. Use a hyphen between the limits, such as math.random(1-10).","print math.random(1-10)"]
   );
-  const spcDocs = [
-    ["SPC overview","SPC files customize presentation. Keep logic in .spk and appearance in .spc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
+  const zycDocs = [
+    ["ZYC overview","ZYC files customize presentation. Keep logic in .zy and appearance in .zyc.","theme \"dark\"\nbackground \"#171421\"\ncolor \"#ffffff\"\nfont \"Nunito\""],
     ["background / background-image / color","Set backgrounds, URL-backed images, and text colors. Colors must be hexadecimal.","background \"#171421\"\nbackground-image \"https://example.com/wallpaper.png\"\ncolor \"#ffffff\""],
     ["theme / opacity","Choose a light or dark base theme and set transparency.","theme \"dark\"\nopacity 0.9"],
     ["border / border-color / border-width / radius / shadow / blur","Control borders, corner rounding, shadows, and blur.","border 1\nborder-color \"#c4a1ff\"\nradius 12\nshadow \"soft\""],
@@ -733,9 +733,9 @@
     ["terminal-background / terminal-color / terminal-font / terminal-size / terminal-cursor / terminal-prompt / terminal-selection / terminal-scrollbar / terminal-error-color / terminal-success-color","Customize terminal appearance and status colors.","terminal-background \"#100e1c\"\nterminal-color \"#ffffff\"\nterminal-success-color \"#b8e6c1\""],
     ["selector","Select an element or component for styling.","selector \"button\" { background \"#c4a1ff\" }"],
     ["class / apply / inherit","Define and reuse named style groups or inherit component styling.","class \"primary\" { color \"#ffffff\" }\napply \"primary\""],
-    ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import SPC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.spc\""]
+    ["reset / default / variable / import / override / important / platform / accessibility","Reset styles, define reusable values, import ZYC files, and set platform/accessibility options.","variable \"accent\" \"#c4a1ff\"\nimport \"./shared.zyc\""]
   ];
-  let helpMode="spk";
+  let helpMode="zy";
   const docKinds = Object.fromEntries([
     ["output",["print","ask","ai"]],
     ["vars",["let / var","state / set","array","push","remove","object","json.parse / json.stringify","storage.set / storage.get / storage.remove","session.set / session.get / session.remove","file.read","file.write","clipboard.copy","length","split"]],
@@ -746,9 +746,9 @@
     ["styling",["background","style","color","size","font","align","round"]]
   ].flatMap(([kind,names])=>names.map(name=>[name,kind])));
 
-  function highlightSPKExample(source){
+  function highlightZYExample(source){
     try{
-    const tokens=SparkCore.lex(source);
+    const tokens=ZyraCore.lex(source);
     let html="",cursor=0;
     const appendGap=gap=>{
       let start=0;
@@ -783,25 +783,25 @@
     appendGap(source.slice(cursor));
     return html;
     }catch(error){
-      // Some Help examples are configuration or JavaScript snippets, not SPK.
+      // Some Help examples are configuration or JavaScript snippets, not ZY.
       // A failed tokenization must never prevent the Help list from rendering.
       return escapeHTML(source);
     }
   }
-  function highlightSPCExample(source){
+  function highlightZYCExample(source){
     try{
-      const tokens=SparkSPC.lex(source);
+      const tokens=ZyraZYC.lex(source);
       let html="",lineHasWord=false;
       for(let i=0;i<tokens.length-1;i++){
         const token=tokens[i],next=tokens[i+1],raw=source.slice(token.at,next.at);
         if(token.type==="space"){html+=escapeHTML(raw);if(raw.includes("\n"))lineHasWord=false;continue;}
         let cls="";
-        if(token.type==="word"){cls=lineHasWord?"spc-value":"spc-command";lineHasWord=true;}
-        else if(token.type==="string")cls="spc-value";
-        else if(token.type==="color")cls="spc-color";
-        else if(token.type==="number")cls="spc-number";
-        else if(token.type==="comment")cls="spc-comment";
-        else if(token.type==="punct")cls="spc-punct";
+        if(token.type==="word"){cls=lineHasWord?"zyc-value":"zyc-command";lineHasWord=true;}
+        else if(token.type==="string")cls="zyc-value";
+        else if(token.type==="color")cls="zyc-color";
+        else if(token.type==="number")cls="zyc-number";
+        else if(token.type==="comment")cls="zyc-comment";
+        else if(token.type==="punct")cls="zyc-punct";
         if(token.type==="comment"&&raw.includes("\n"))lineHasWord=false;
         if(token.type==="punct"&&(token.value==="{"||token.value===";"))lineHasWord=false;
         html+=cls?'<span class="'+cls+'">'+escapeHTML(raw)+'</span>':escapeHTML(raw);
@@ -810,13 +810,13 @@
     }catch(error){return escapeHTML(source);}
   }
   function showDocs(){
-    const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="spc"?spcDocs:docs;
+    const wanted=$("search").value.trim().toLowerCase(),activeDocs=helpMode==="zyc"?zycDocs:docs;
     const found=activeDocs.filter(d=>d.join(" ").toLowerCase().includes(wanted));
-    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="spc"?"spc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="spc"?highlightSPCExample(example):highlightSPKExample(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
+    $("list").innerHTML=found.map(([name,about,example])=>'<article class="doc-result"><h3 class="'+(helpMode==="zyc"?"zyc-command":(docKinds[name]||""))+'">Command: '+escapeHTML(name)+'</h3><p><strong>What it does:</strong> '+escapeHTML(about)+'</p><p><strong>Example:</strong></p><pre>'+(helpMode==="zyc"?highlightZYCExample(example):highlightZYExample(example))+'</pre></article>').join("")||'<p class="empty">No matches in '+helpMode.toUpperCase()+' help.</p>';
   }
-  function setHelpMode(mode){helpMode=mode;const spk=mode==="spk";$("helpSpk").classList.toggle("!bg-[#29233f]",spk);$("helpSpc").classList.toggle("!bg-[#29233f]",!spk);$("search").placeholder=spk?"Search SPK commands…":"Search SPC commands…";$("legend").innerHTML=spk?"<span><b class=vars>Blue</b> variables and data</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions and imports</span><span><b class=elements>Green</b> elements and UI</span><span><b class=behavior>Pink</b> events and navigation</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
+  function setHelpMode(mode){helpMode=mode;const zy=mode==="zy";$("helpSpk").classList.toggle("!bg-[#29233f]",zy);$("helpSpc").classList.toggle("!bg-[#29233f]",!zy);$("search").placeholder=zy?"Search ZY commands…":"Search ZYC commands…";$("legend").innerHTML=zy?"<span><b class=vars>Blue</b> variables and data</span><span><b class=output>Yellow</b> output</span><span><b class=flow>Purple</b> logic</span><span><b class=func>Orange</b> functions and imports</span><span><b class=elements>Green</b> elements and UI</span><span><b class=behavior>Pink</b> events and navigation</span><span><b class=styling>Cyan</b> styling</span>":"<span style='color:#c4a1ff'>Pastel purple: commands</span><span style='color:#a8d8ff'>Pastel blue: values</span><span style='color:#f6a6c1'>Pastel pink: hex colors</span><span style='color:#b8e6c1'>Pastel green: numbers</span>";showDocs();}
   function openHelp(){ $("help").hidden=false;$("search").value="";setHelpMode(helpMode);$("search").focus(); }
-  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("spk");$("helpSpc").onclick=()=>setHelpMode("spc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
+  $("helpBtn").onclick=openHelp;$("docsShortcut").onclick=openHelp;$("closeHelp").onclick=()=>$("help").hidden=true;$("helpSpk").onclick=()=>setHelpMode("zy");$("helpSpc").onclick=()=>setHelpMode("zyc");$("search").addEventListener("input",showDocs);$("help").addEventListener("click",e=>{if(e.target===$("help"))$("help").hidden=true;});
   code.addEventListener("input",()=>{if(!currentSupported)return;dirty=true;syncActiveFile();updateName();paint();});
   code.addEventListener("keydown",event=>{
     if(event.key==="Tab"||event.key==="Enter"){event.preventDefault();insertTextAtCaret(event.key==="Tab"?"  ":"\n");}
