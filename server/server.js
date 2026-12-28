@@ -1,4 +1,4 @@
-// Spark website server: serves ../web and handles accounts (MongoDB).
+// Zyra website server: serves ../web and handles accounts (MongoDB).
 // Run:  cd server && npm install && node server.js
 const fs = require("fs"), path = require("path");
 // tiny .env loader so you don't need another dependency
@@ -21,7 +21,7 @@ app.set("trust proxy", 1);
 app.use(express.json({ limit: "10kb" }), cookieParser());
 
 const sign = u => jwt.sign({ id: u._id }, JWT_SECRET, { expiresIn: "7d" });
-const setCookie = (res, u) => res.cookie("spark_token", sign(u), { httpOnly: true, sameSite: "lax", secure: prod, maxAge: 7 * 864e5 });
+const setCookie = (res, u) => res.cookie("zyra_token", sign(u), { httpOnly: true, sameSite: "lax", secure: prod, maxAge: 7 * 864e5 });
 const publicUser = u => ({ username: u.username, email: u.email });
 const limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, message: { error: "Too many attempts. Try again in a few minutes." } });
 const isText = v => typeof v === "string";
@@ -69,8 +69,8 @@ app.post("/api/ai", aiLimiter, async (req, res) => {
     res.json({ answer: await requestAI(prompt.trim()) });
   } catch (error) {
     if (error.status === 503) return res.status(503).json({ error: error.message });
-    console.error("Spark AI request failed:", error.message);
-    res.status(502).json({ error: error.message || "Spark could not reach the AI provider. Please try again." });
+    console.error("Zyra AI request failed:", error.message);
+    res.status(502).json({ error: error.message || "Zyra could not reach the AI provider. Please try again." });
   }
 });
 
@@ -96,11 +96,11 @@ app.post("/api/login", limiter, async (req, res) => {
   setCookie(res, user); res.json({ user: publicUser(user) });
 });
 
-app.post("/api/logout", (req, res) => { res.clearCookie("spark_token"); res.json({ ok: true }); });
+app.post("/api/logout", (req, res) => { res.clearCookie("zyra_token"); res.json({ ok: true }); });
 
 app.get("/api/me", async (req, res) => {
   try {
-    const { id } = jwt.verify(req.cookies.spark_token || "", JWT_SECRET);
+    const { id } = jwt.verify(req.cookies.zyra_token || "", JWT_SECRET);
     const user = await User.findById(id);
     return user ? res.json({ user: publicUser(user) }) : res.status(401).json({ error: "Not logged in." });
   } catch { res.status(401).json({ error: "Not logged in." }); }
@@ -108,5 +108,5 @@ app.get("/api/me", async (req, res) => {
 
 app.use(express.static(path.join(__dirname, "..", "web")));
 
-mongoose.connect(MONGODB_URI).then(() => app.listen(PORT, () => console.log("Spark is running at http://localhost:" + PORT)))
+mongoose.connect(MONGODB_URI).then(() => app.listen(PORT, () => console.log("Zyra is running at http://localhost:" + PORT)))
   .catch(e => { console.error("Could not connect to MongoDB:", e.message); process.exit(1); });
