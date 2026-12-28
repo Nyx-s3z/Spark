@@ -51,7 +51,7 @@ function draw(item){
  const parent=stack[stack.length-1]||preview;
  if(item.what==="heading"){addText("h2",v,parent);return}
  if(item.what==="text"){const el=addText("p",v,parent);if(item.bind)el.dataset.bind=item.bind;return}
- if(item.what==="button"){const b=document.createElement("button");b.textContent=v;b.onclick=async()=>{try{await engine?.runClick(item.id)}catch(e){status.textContent=e.message}};parent.append(b);return}
+ if(item.what==="button"){const b=document.createElement("button");b.textContent=v;b.onclick=async()=>{try{await engine?.runClick(item.id);refreshBindings()}catch(e){status.textContent=e.message}};parent.append(b);return}
  if(item.what==="link"){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener";a.textContent=v;parent.append(a);return}
  if(item.what==="input"){const label=document.createElement("label");label.textContent=v;const input=document.createElement("input");input.placeholder=v;input.value=item.value||"";input.oninput=async()=>{if(item.name)try{await engine?.runInput(item.name,input.value);refreshBindings()}catch(e){status.textContent=e.message}};label.append(input);parent.append(label);if(item.bind)input.dataset.bind=item.bind;return}
 }
@@ -63,7 +63,7 @@ async function load(){
   const [spk,spc]=await Promise.all(["spk","spc"].map(async ext=>{const res=await fetch(base+"."+ext);if(!res.ok)throw new Error("Could not load "+ext.toUpperCase()+" source");return res.text()}));
   sources.spk=spk;sources.spc=spc;
   const selected=params.get("file")==="spc"?"spc":"spk";showSource(selected);
-  SparkSPC.apply(document,sources.spc);
+  
   engine=await SparkCore.execute(sources.spk,{draw,print:s=>addText("p",s),ask:async()=>"",shouldStop:()=>false,request:async(url,options)=>fetch(url,options)},SparkCore.createSession());
   refreshBindings();status.textContent="SPK executed successfully";
  }catch(e){status.textContent="Preview error";preview.textContent="This example could not run: "+e.message}
