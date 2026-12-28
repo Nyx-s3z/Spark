@@ -1,12 +1,12 @@
-// Spark Customization language: tokenizer, parser, validator, and DOM style applicator.
+// Zyra Customization language: tokenizer, parser, validator, and DOM style applicator.
 (function(global){
   const properties={
     background:"background", "background-image":"background-image",color:"color",opacity:"opacity",border:"border", "responsive-width":"width","responsive-height":"height", "border-color":"border-color","border-width":"border-width",radius:"border-radius",shadow:"box-shadow",blur:"backdrop-filter",visibility:"visibility",display:"display",overflow:"overflow",
     font:"font-family","font-size":"font-size","font-weight":"font-weight","font-style":"font-style","text-align":"text-align","text-decoration":"text-decoration","text-transform":"text-transform","letter-spacing":"letter-spacing","line-height":"line-height","text-shadow":"text-shadow","word-spacing":"word-spacing","text-overflow":"text-overflow","text-wrap":"text-wrap",
     position:"position",top:"top",bottom:"bottom",left:"left",right:"right",width:"width",height:"height","min-width":"min-width","max-width":"max-width","min-height":"min-height","max-height":"max-height",margin:"margin",padding:"padding",align:"align-items",justify:"justify-content",direction:"flex-direction",gap:"gap","z-index":"z-index",
     transition:"transition","transition-speed":"transition-duration",cursor:"cursor",transform:"transform",rotate:"rotate",scale:"scale",outline:"outline",filter:"filter",brightness:"filter",saturation:"filter",contrast:"filter",grayscale:"filter",
-    "terminal-background":"background","terminal-color":"color","terminal-font":"font-family","terminal-size":"font-size","terminal-cursor":"caret-color","terminal-selection":"accent-color","terminal-scrollbar":"scrollbar-color","terminal-error-color":"--spc-error-color","terminal-success-color":"--spc-success-color",
-    "window-background":"background","window-border":"border","window-radius":"border-radius","window-shadow":"box-shadow","titlebar":"--spc-titlebar","sidebar":"--spc-sidebar","toolbar":"--spc-toolbar","navigation":"--spc-navigation"
+    "terminal-background":"background","terminal-color":"color","terminal-font":"font-family","terminal-size":"font-size","terminal-cursor":"caret-color","terminal-selection":"accent-color","terminal-scrollbar":"scrollbar-color","terminal-error-color":"--zyc-error-color","terminal-success-color":"--zyc-success-color",
+    "window-background":"background","window-border":"border","window-radius":"border-radius","window-shadow":"box-shadow","titlebar":"--zyc-titlebar","sidebar":"--zyc-sidebar","toolbar":"--zyc-toolbar","navigation":"--zyc-navigation"
   };
   const known=new Set(Object.keys(properties).concat(["theme","button-style","input-style","container-style","card-style","panel-style","menu-style","dropdown-style","checkbox-style","slider-style","tooltip-style","modal-style","scrollbar-style","icon-style","image-style","animation","animation-speed","animation-delay","fade-in","fade-out","slide-in","slide-out","bounce","pulse","shake","spin","glow","screen","mobile","tablet","desktop","orientation","breakpoint","hide-on","show-on","responsive-width","responsive-height","window-size","window-position","class","apply","inherit","reset","default","variable","import","override","important","platform","accessibility","hover","active","focus","disabled","selected","checked","selector"]));
   function lex(source){
@@ -36,7 +36,7 @@
     function statement(){
       const t=take();if(t.type!=="word")fail("expected a customization command");
       const name=t.value.toLowerCase();
-      if(!known.has(name))throw Object.assign(new Error("Line "+t.line+': unknown SPC command "'+name+'"'),{at:t.at});
+      if(!known.has(name))throw Object.assign(new Error("Line "+t.line+': unknown ZYC command "'+name+'"'),{at:t.at});
       if(["selector","class","mobile","tablet","desktop","screen","platform","hover","active","focus","disabled","selected","checked"].includes(name)){
         let target=null;if(!is("{")){const v=take();target=v.value;}
         return{type:"block",name,target,body:block(),line:t.line};
@@ -105,7 +105,7 @@
     walk(ast,null);return{rules,vars,classes,globalRules,body:declarations(globalRules)};
   }
   function apply(doc,source){
-    const ast=parse(lex(source)),compiled=compile(ast),style=doc.getElementById("spark-spc-styles")||doc.createElement("style");style.id="spark-spc-styles";
+    const ast=parse(lex(source)),compiled=compile(ast),style=doc.getElementById("zyra-zyc-styles")||doc.createElement("style");style.id="zyra-zyc-styles";
     let css="@keyframes fade-in{from{opacity:0}to{opacity:1}}@keyframes fade-out{from{opacity:1}to{opacity:0}}@keyframes slide-in{from{transform:translateX(-12px);opacity:0}to{transform:translateX(0);opacity:1}}@keyframes slide-out{from{transform:translateX(0);opacity:1}to{transform:translateX(12px);opacity:0}}@keyframes bounce{50%{transform:translateY(-8px)}}@keyframes pulse{50%{opacity:.55}}@keyframes shake{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}@keyframes spin{to{transform:rotate(360deg)}}";const decl=d=>Object.entries(d).filter(([k])=>!k.startsWith("&")).map(([k,v])=>k+":"+v+";").join("");
     Object.entries(compiled.vars).forEach(([k,v])=>css+=":root{--"+k+":"+v+";}");
     compiled.rules.filter(r=>doc===global.document?r.studioOnly:!r.studioOnly).forEach(r=>{const body=decl(r.declarations);if(body)css+=(r.media?"@media "+r.media+"{":"")+r.selector+"{"+body+"}"+Object.entries(r.pseudo||{}).map(([s,d])=>r.selector+s+"{"+decl(d)+"}").join("")+(r.media?"}":"");});
@@ -113,5 +113,5 @@
     style.textContent=css;if(!style.isConnected)doc.head.append(style);return{ast,css};
   }
   function declarationsForGlobal(nodes){const ast=compile(nodes);const d={};for(const r of ast.rules)Object.assign(d,r.declarations);return d;}
-  global.SparkSPC={lex,parse,compile,apply,commands:Array.from(known)};
+  global.ZyraZYC={lex,parse,compile,apply,commands:Array.from(known)};
 })(window);
