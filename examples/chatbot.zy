@@ -1,0 +1,44 @@
+page "Zyra AI"
+title "Zyra AI Chat"
+background "#10131d"
+
+heading "Zyra AI"
+text "An AI assistant powered entirely by Zyra."
+
+state prompt = ""
+state response = "Hello! I'm Zyra AI. What would you like to know?"
+state history = "Zyra AI: Hello! Ask me anything."
+
+container {
+  heading "Conversation"
+  text history
+}
+
+input "Type your message..." as "prompt"
+on input "prompt" {
+  set prompt = prompt
+}
+
+button "Send message" {
+  if length(prompt) > 0 {
+    set history = history + "\n\nYou: " + prompt
+    set response = "Thinking..."
+    set history = history + "\nZyra AI: Thinking..."
+    try {
+      set response = await ai(prompt)
+      set history = history + "\n" + response
+    }
+    catch error {
+      set response = "Something went wrong: " + error
+      set history = history + "\n" + response
+    }
+    set prompt = ""
+  }
+}
+
+button "Clear conversation" {
+  set history = "Zyra AI: Hello! Ask me anything."
+  set response = "Conversation cleared!"
+}
+
+text response
