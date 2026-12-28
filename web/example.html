@@ -68,7 +68,7 @@ async function load(){
   refreshBindings();status.textContent="SPK executed successfully";
  }catch(e){status.textContent="Preview error";preview.textContent="This example could not run: "+e.message}
 }
-function showSource(type){$("sourcePanel").classList.remove("hidden");$("sourceName").textContent=project.file+"."+type;const source=sources[type];$("sourceCode").textContent=source;$("lineCount").textContent=source.split(/\r?\n/).length+" lines";$("showSpk").classList.toggle("ring-2",type==="spk");$("showSpc").classList.toggle("ring-2",type==="spc")}
+function showSource(type){$("sourcePanel").classList.remove("hidden");$("sourceName").textContent=project.file+"."+type;const source=sources[type];$("sourceCode").textContent=source;$("lineCount").textContent=(source.replace(/\r/g,"").split("\n").at(-1)===""?source.replace(/\r/g,"").split("\n").length-1:source.replace(/\r/g,"").split("\n").length)+" lines";$("showSpk").classList.toggle("ring-2",type==="spk");$("showSpc").classList.toggle("ring-2",type==="spc")}
 $("showSpk").onclick=()=>showSource("spk");$("showSpc").onclick=()=>showSource("spc");
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText($("sourceCode").textContent);$("copyCode").textContent="Copied"}catch{$("copyCode").textContent="Copy unavailable"}};
 load();
