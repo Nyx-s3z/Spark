@@ -1,0 +1,38 @@
+page "Zyra Showcase"
+title "Zyra Project Gallery"
+background "#0b1020"
+
+heading "Zyra Showcase"
+text "A collection of projects made with Zyra."
+
+tabs {
+  tab "Overview" {
+    heading "Welcome to the showcase"
+    text "Explore what you can create with Zyra."
+    text "Every project starts with ZY and ZYC."
+    link "Zyra GitHub" "https://github.com/Nyx-s3z/Zyra"
+  }
+
+  tab "AI Projects" {
+    heading "Artificial Intelligence"
+    text "Create AI-powered applications using Zyra's built-in AI integration."
+    heading "AI Chatbot"
+    text "A conversational assistant with dynamic responses."
+    heading "AI Tools"
+    text "Build useful interfaces around AI functionality."
+  }
+
+  tab "Websites" {
+    heading "Web Development"
+    text "Create static websites, landing pages, and interactive web applications."
+    heading "Personal Portfolio"
+    text "Showcase your projects and skills."
+    heading "Business Website"
+    text "Build a complete online presence."
+  }
+
+  tab "Tools" {
+    heading "Useful Applications"
+    text "Calculators, dashboards, productivity applications, and more."
+  }
+}
