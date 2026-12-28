@@ -598,13 +598,14 @@
       const action=zy?second:first.replace("/","");
       if(action==="clear"||action==="cls"){hist.textContent="";return;}
       log("> "+command);
-      if(action==="help")log("Zyra Terminal commands:\n  zy start [file.zy]  Run your program\n  zy finish            Stop the running program\n  zy stop              Same as zy finish\n  clear                 Clear the terminal");
+      if(action==="help")log("Zyra Terminal commands:\n  zy start [file.zy]  Run your program\n  zy finish            Stop the running program\n  zy stop              Same as zy finish\n  zy install           Check Zyra installation\n  clear                 Clear the terminal");
       else if(action==="start"||action==="run"){
         const name=rest.join(" ");
         if(name&&name!==currentName.toLowerCase())log("Could not find "+name+". Use Open to load it first.");
         else await run(true);
       }else if(action==="stop"||action==="finish"){stop();log("[Zyra program stopped]");}
-      else log("Usage: zy start [file.zy]  |  zy finish  |  zy stop");
+      else if(action==="install"){log("[Zyra is already available in this Studio. No separate installation is needed here.]");}
+      else log("Usage: zy start [file.zy]  |  zy finish  |  zy install");
       return;
     }
     log("> "+command);
