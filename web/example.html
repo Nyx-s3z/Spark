@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b0a14">
+<title>Spark example — Spark</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+body{background:#0b0a14;color:#f1eefb}.code{font-family:'JetBrains Mono',monospace;white-space:pre;tab-size:2}.preview-shell{background:#fff;color:#172033;min-height:360px;border-radius:14px;overflow:auto}.preview-shell button{background:#7c3aed;color:white;padding:10px 15px;border-radius:9px;margin:5px}.preview-shell input{display:block;border:1px solid #94a3b8;border-radius:8px;padding:10px;margin:7px 0;max-width:100%;color:#111827}.preview-shell h1{font-size:2rem;font-weight:800;margin:14px 0}.preview-shell h2{font-size:1.4rem;font-weight:700;margin:12px 0}.preview-shell p{margin:9px 0;line-height:1.6}.preview-shell a{color:#2563eb;text-decoration:underline}.preview-shell .spark-container{padding:14px;margin:12px 0;border:1px solid #dbe2ee;border-radius:12px}.preview-shell .spark-tabs{display:flex;gap:6px;flex-wrap:wrap}.preview-shell .spark-tab{background:#e2e8f0;color:#172033}.preview-shell .spark-tab.active{background:#7c3aed;color:white}.preview-shell .spark-tab-panel{padding:10px 0}
+</style>
+</head>
+<body class="min-h-screen antialiased">
+<header class="sticky top-0 z-20 border-b border-white/5 bg-[#0b0a14]/90 backdrop-blur-xl"><nav class="mx-auto flex max-w-6xl items-center gap-4 px-5 py-4">
+<a href="examples.html" class="text-sm text-violet-200 hover:text-white">← See what it can do</a>
+<a href="index.html" class="ml-auto flex items-center"><span class="relative block h-9 w-24 overflow-hidden rounded-xl bg-[#0b0a14]"><img src="https://raw.githubusercontent.com/Nyx-s3z/Spark/main/Main%401x.png" alt="Spark logo" class="absolute left-0 top-0 w-24 max-w-none"></span></a>
+</nav></header>
+<main class="mx-auto max-w-6xl px-5 py-12">
+<p class="text-xs font-bold uppercase tracking-[.25em] text-emerald-300">A real Spark project</p>
+<h1 id="projectTitle" class="mt-3 text-4xl font-extrabold">Loading example…</h1>
+<p id="projectDescription" class="mt-3 max-w-3xl leading-7 text-[#aaa4c2]"></p>
+<section class="mt-9 rounded-2xl border border-[#2a2640] bg-[#100e1c] p-5 sm:p-7">
+<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-bold">Try the project</h2><p class="mt-1 text-sm text-[#aaa4c2]">This preview runs the actual SPK source file using Spark's interpreter.</p></div><span id="runStatus" class="text-xs text-emerald-200">Loading…</span></div>
+<div id="preview" class="preview-shell mt-5 p-5 sm:p-7" aria-live="polite"></div>
+</section>
+<section class="mt-7 rounded-2xl border border-[#2a2640] bg-[#100e1c] p-5 sm:p-7">
+<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-bold">Project source</h2><p class="mt-1 text-sm text-[#aaa4c2]">Open either file to inspect the exact code used by this project.</p></div><div class="flex gap-2"><button id="showSpk" class="rounded-lg bg-emerald-300/15 px-3 py-2 text-sm font-semibold text-emerald-200">View SPK</button><button id="showSpc" class="rounded-lg bg-violet-300/15 px-3 py-2 text-sm font-semibold text-violet-200">View SPC</button></div></div>
+<div id="sourcePanel" class="mt-5 hidden"><div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#2a2640] pb-3"><div><h3 id="sourceName" class="font-mono text-sm font-bold"></h3><p id="lineCount" class="mt-1 text-xs text-[#aaa4c2]"></p></div><button id="copyCode" class="rounded-lg border border-[#37324f] px-3 py-2 text-xs">Copy code</button></div><pre id="sourceCode" class="code mt-4 max-h-[620px] overflow-auto rounded-xl bg-[#090812] p-4 text-xs leading-6 text-[#d9d3ee]"></pre></div>
+</section>
+</main>
+<script src="spark-core.js"></script><script src="spark-spc.js"></script>
+<script>
+const projects={
+ calculator:{title:"Calculator",description:"A four-operation calculator with editable inputs, working arithmetic, and divide-by-zero handling.",file:"calculator"},
+ chatbot:{title:"AI Chatbot",description:"A conversational interface built with Spark's AI command. Sending messages requires an AI provider to be configured for this Spark deployment.",file:"chatbot"},
+ website:{title:"Spark Promotional Website",description:"A multi-section promotional website with headings, descriptive content, and working external links.",file:"website"},
+ weather:{title:"Weather Dashboard",description:"A city-search weather dashboard that requests current conditions from Open-Meteo. It needs an internet connection.",file:"weather"},
+ showcase:{title:"Project Showcase",description:"A tabbed project gallery. Select a tab to explore different project categories.",file:"showcase"}
+};
+const params=new URLSearchParams(location.search),project=projects[params.get("project")]||projects.calculator;
+const $=id=>document.getElementById(id),sources={spk:"",spc:""};
+$("projectTitle").textContent=project.title;$("projectDescription").textContent=project.description;
+const preview=$("preview"),status=$("runStatus");
+function addText(tag,value,parent=preview){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+let engine=null,tabPanels=[],tabButtons=[];
+function draw(item){
+ const v=item.value??"";
+ if(item.what==="page"||item.what==="style")return;
+ if(item.what==="container"){if(item.action==="start"){const el=document.createElement("section");el.className="spark-container";preview.append(el);stack.push(el)}else stack.pop();return}
+ if(item.what==="tabs"){if(item.action==="start"){const wrap=document.createElement("div");wrap.className="spark-tabs-wrap";preview.append(wrap);const bar=document.createElement("div");bar.className="spark-tabs";wrap.append(bar);tabButtons.push(bar);tabPanels.push(wrap)}else{tabButtons.pop();tabPanels.pop()}return}
+ if(item.what==="tab"){const wrap=tabPanels[tabPanels.length-1],bar=tabButtons[tabButtons.length-1];if(item.action==="start"){const panel=document.createElement("section");panel.className="spark-tab-panel";const b=document.createElement("button");b.className="spark-tab";b.textContent=v;b.onclick=()=>{[...wrap.querySelectorAll(".spark-tab-panel")].forEach(p=>p.hidden=true);[...bar.children].forEach(x=>x.classList.remove("active"));panel.hidden=false;b.classList.add("active")};bar.append(b);wrap.append(panel);panel.hidden=bar.children.length!==1;if(bar.children.length===1)b.classList.add("active");stack.push(panel)}else stack.pop();return}
+ const parent=stack[stack.length-1]||preview;
+ if(item.what==="heading"){addText("h2",v,parent);return}
+ if(item.what==="text"){const el=addText("p",v,parent);if(item.bind)el.dataset.bind=item.bind;return}
+ if(item.what==="button"){const b=document.createElement("button");b.textContent=v;b.onclick=async()=>{try{await engine?.runClick(item.id)}catch(e){status.textContent=e.message}};parent.append(b);return}
+ if(item.what==="link"){const a=document.createElement("a");a.href=item.url;a.target="_blank";a.rel="noopener";a.textContent=v;parent.append(a);return}
+ if(item.what==="input"){const label=document.createElement("label");label.textContent=v;const input=document.createElement("input");input.placeholder=v;input.value=item.value||"";input.oninput=async()=>{if(item.name)try{await engine?.runInput(item.name,input.value);refreshBindings()}catch(e){status.textContent=e.message}};label.append(input);parent.append(label);if(item.bind)input.dataset.bind=item.bind;return}
+}
+const stack=[];
+function refreshBindings(){if(!engine)return;preview.querySelectorAll("[data-bind]").forEach(el=>{const value=engine.scope[el.dataset.bind];if(value!==undefined&&el.tagName!=="INPUT")el.textContent=String(value)})}
+async function load(){
+ try{
+  const base="../examples/"+project.file;
+  const [spk,spc]=await Promise.all(["spk","spc"].map(async ext=>{const res=await fetch(base+"."+ext);if(!res.ok)throw new Error("Could not load "+ext.toUpperCase()+" source");return res.text()}));
+  sources.spk=spk;sources.spc=spc;
+  const selected=params.get("file")==="spc"?"spc":"spk";showSource(selected);
+  SparkSPC.apply(document,sources.spc);
+  engine=await SparkCore.execute(sources.spk,{draw,print:s=>addText("p",s),ask:async()=>"",shouldStop:()=>false,request:async(url,options)=>fetch(url,options)},SparkCore.createSession());
+  refreshBindings();status.textContent="SPK executed successfully";
+ }catch(e){status.textContent="Preview error";preview.textContent="This example could not run: "+e.message}
+}
+function showSource(type){$("sourcePanel").classList.remove("hidden");$("sourceName").textContent=project.file+"."+type;const source=sources[type];$("sourceCode").textContent=source;$("lineCount").textContent=source.split(/\r?\n/).length+" lines";$("showSpk").classList.toggle("ring-2",type==="spk");$("showSpc").classList.toggle("ring-2",type==="spc")}
+$("showSpk").onclick=()=>showSource("spk");$("showSpc").onclick=()=>showSource("spc");
+$("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText($("sourceCode").textContent);$("copyCode").textContent="Copied"}catch{$("copyCode").textContent="Copy unavailable"}};
+load();
+</script>
+</body></html>
