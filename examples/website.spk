@@ -1,0 +1,48 @@
+page "Discover Spark"
+title "Spark - Build Without Limits"
+background "#0b1020"
+
+heading "SPARK"
+text "One language. Two files. Endless possibilities."
+
+container {
+  heading "Build something amazing."
+  text "Meet Spark, a beginner-friendly programming language designed to make creating software easier."
+  text "Start with simple commands. Build interactive applications. Customize your entire interface."
+  link "Explore Spark on GitHub" "https://github.com/Nyx-s3z/Spark"
+}
+
+container {
+  heading "One language. Three possibilities."
+  heading "SPK - Spark Programming"
+  text "Write application logic, create interactive experiences, manage data, and build projects with readable commands."
+  heading "SPC - Spark Customization"
+  text "Customize colors, typography, layouts, animations, responsive behavior, and the entire visual experience."
+  heading "JavaScript - Advanced development"
+  text "When you need more control, bring JavaScript into your project. Spark doesn't limit how far you can go."
+}
+
+container {
+  heading "What can you build?"
+  heading "AI Chatbots"
+  text "Connect to AI and create conversational assistants."
+  heading "Calculators"
+  text "Build interactive tools with mathematical operations."
+  heading "Websites"
+  text "Create landing pages, portfolios, and complete websites."
+  heading "Dashboards"
+  text "Display information, live data, and interactive controls."
+}
+
+container {
+  heading "Designed to grow with you."
+  text "New to programming? Start with SPK and SPC."
+  text "Want more control? Add JavaScript."
+  text "Spark gives beginners a starting point and developers room to grow."
+}
+
+container {
+  heading "Start creating with Spark."
+  text "Your next idea could become your next project."
+  link "Visit the Spark GitHub Repository" "https://github.com/Nyx-s3z/Spark"
+}
