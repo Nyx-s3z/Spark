@@ -83,7 +83,7 @@ html{scroll-behavior:smooth}body{background:#0b0a14}.grid-glow{background-image:
 </div>
 </section>
 </main>
-<footer class="border-t border-white/5 px-5 py-8 text-center text-xs text-[#77718f]"><span class="inline-flex items-center gap-2 font-bold text-[#c8c1df]"><img src="https://raw.githubusercontent.com/Nyx-s3z/Spark/main/Main%401x.png" alt="" class="h-7 w-auto" />Spark</span><span class="mx-2">·</span>A little language for big ideas</footer>
+<footer class="border-t border-white/5 px-5 py-8 text-center text-xs text-[#77718f]"><span class="inline-flex items-center gap-2 font-bold text-[#c8c1df]"><span class="relative block h-7 w-[4.5rem] overflow-hidden"><img src="https://raw.githubusercontent.com/Nyx-s3z/Spark/main/Main%401x.png" alt="" class="absolute left-0 top-0 w-[4.5rem] max-w-none"></span>Spark</span><span class="mx-2">·</span>A little language for big ideas</footer>
 <script>
 const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){entry.target.classList.add("visible");observer.unobserve(entry.target);}}),{threshold:.12});
 document.querySelectorAll(".reveal").forEach(element=>observer.observe(element));
